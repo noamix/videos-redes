@@ -1,5 +1,22 @@
 # Cambios
 
+## 0.4.0 (2026-11-30)
+
+Varias marcas en un mismo sistema, cada una con sus cuentas, y un panel para verlas:
+
+- **Marcas:** la carpeta del sistema es la marca principal; cada otra marca va en `marcas/<nombre>/`, con su `negocio.json`, su `.env` (600), sus líneas, sus frases sin IA, su música, sus fotos y sus videos. Un motor, un bot de Telegram, un n8n y una voz para todas. Los videos se arman de a uno aunque sean de marcas distintas, así la voz no se pisa.
+- **Qué comparte cada marca, a elección:** al crearla (`npm run marca -- nueva <nombre>`) se pregunta qué usa de la principal y qué va aparte: Buffer, el chat de Telegram, la credencial de Google de n8n, Gemini y la voz (`COMPARTE`). Sin la respuesta, el comando no la crea. Lo de cada marca (Instagram, canales de Buffer, planilla, webhook, WordPress) nunca se hereda, y lo del motor (puerto, clave, bot, la voz de la compu) es siempre de la principal: `cargar-clave` lo manda ahí aunque se pida con `--marca`.
+- **Comandos con `--marca <nombre>`:** `chequeo`, `prueba`, `cargar-clave`, `ig-conectar`, `ig-probar`, `redes-probar` y `n8n`. `npm run marca -- --lista` muestra cada marca, sin claves.
+- **n8n:** un flujo por marca (`n8n/flujo-<nombre>.json`), con su planilla, su webhook (`videos-redes-respuesta-<nombre>`) y el encabezado `x-motor-marca`, corrido a los 30 minutos de cada hora (`N8N_MINUTO`). `npm run n8n` no lo arma si dos marcas usan la misma planilla o el mismo webhook.
+- **Telegram:** con varias marcas, cada mensaje empieza con el nombre de la suya y cada botón lleva la marca, así la respuesta va a la planilla correcta (también si n8n estaba caído y se reintenta después).
+- **Buffer:** cada marca con su cuenta o la misma; si dos marcas comparten la cuenta, ningún canal se adivina (cada una carga el suyo por nombre). El plan gratis tiene 3 canales por cuenta.
+- **Instagram:** la misma app de Meta y el mismo usuario de Facebook sirven para varias marcas; `ig-conectar -- --marca <nombre>` elige la cuenta de esa marca y avisa si otra marca ya publica ahí.
+- **Chequeo:** revisa lo común (la PC, el motor, el bot, n8n), después cada marca y al final que ninguna pise a otra (misma planilla, webhook, Instagram o canal). Avisa si el motor andando no conoce una marca nueva.
+- **Panel de marcas** (`npm run panel`, skill `/videos-redes:panel`): una página con cada marca, sus cuentas, qué comparte, si está en pausa y qué le falta, con botones que le piden cada cosa a Claude. Queda como `panel.html` en la PC y, en claude.ai, al costado del chat (`--modo claude`). Sin claves.
+- **Bloqueos:** también el `.env` de cada marca, los flujos `n8n/flujo-<nombre>.json` y las búsquedas en `marcas/`.
+- **Otros:** el registro marca las líneas de cada marca (`[mitienda] …`); el respaldo guarda las marcas sin sus videos; `/videos-redes:armar` suma "Sumar otra marca" y, si ya hay otro sistema de videos en la PC, avisa que no pueden compartir el bot (bot nuevo, otro puerto y otro minuto).
+- 140 pruebas del motor (50 nuevas: dos marcas a la vez con su Instagram, su Buffer, su planilla y su flujo, los botones de Telegram, lo que no se hereda, el chequeo y el panel) y 2 de render de dos marcas el mismo día; 180 de los bloqueos (36 nuevas).
+
 ## 0.3.0 (2026-11-25)
 
 Voz en off con la voz del dueño, armada en su compu con VoxCPM2 (opcional), y lo que se aprendió al sumarla al sistema original (v1.6.1):

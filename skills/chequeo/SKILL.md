@@ -14,6 +14,7 @@ Hace falta terminal en la PC del sistema. Si no hay, decirlo y pedirle al dueño
 - Leer `~/videos-redes/AVANCE.md` y `config/negocio.json`. Si no existen, ofrecer `/videos-redes:armar`.
 - `cd ~/videos-redes && npm run chequeo -- --completo`. Revisa el negocio (y si está en pausa), Node, FFmpeg, GSAP, HyperFrames y Chrome, letras, el motor, el estilo, las frases sin IA, Gemini, Telegram (manda un mensaje de prueba), n8n, Instagram (cuenta y cupo), WordPress, Buffer (canales), la música y la voz en off (si está: el comando, la voz, la memoria, el tope y las frases sin IA). Cada ❌ trae su arreglo al lado.
   - Si el sistema se armó antes del plugin y el comando no existe o es otro, revisar a mano lo mismo.
+  - **Con varias marcas** (`npm run marca -- --lista`): revisa lo común (la PC, el motor, el bot y n8n), después cada marca y al final que ninguna pise a otra (misma planilla, mismo webhook, mismo Instagram o mismo canal). Para una sola: `npm run chequeo -- --completo --marca <nombre>`. Si el motor no conoce una marca nueva, reiniciarlo.
 - Motor: `systemctl --user status videos-redes` y `journalctl --user -u videos-redes -n 50 --no-pager`.
 - n8n: `cd ~/videos-redes/n8n && docker compose ps`, el flujo activo y las últimas ejecuciones sin error (pantalla de n8n, Executions).
 - Planilla: la fila de hoy y su estado, y filas trabadas en `error`, `error_ig`, `rehacer` o `publicar_a_mano` (el detalle está en `nota`).
@@ -26,6 +27,7 @@ Hace falta terminal en la PC del sistema. Si no hay, decirlo y pedirle al dueño
 3. `npm run redes-probar`: un borrador por red con el último video de Instagram, que se borra. Después revisar en Buffer que Queue y Drafts estén en 0.
 4. Si hay voz en off: `npm run voz-estado` y, si el dueño quiere escucharla, `npm run voz-probar`.
 5. Si se tocó el código: `npm run pruebas` (y `-- --render` si se tocó el video); si se tocó `voz/`, `npm run pruebas-voz`.
+6. Con varias marcas, las pruebas 1 a 3 de cada una con `--marca <nombre>` (`npm run prueba -- --marca <nombre>`).
 
 ## 3. Resultado
 
@@ -51,5 +53,8 @@ Antes de tocar código o configuración: `npm run respaldo`. Las reconexiones la
 | Nota "Espera la voz" | Faltó memoria cuando tocaba armar la voz | Es normal: se reintenta en la vuelta siguiente del horario de la voz. Si pasa siempre: cerrar programas a esa hora, `VOZ_CERRAR_CHROME` (con el OK del dueño) o `npm run voz-medir` |
 | El video salió sin voz | La nota dice el motivo: memoria (y era para hoy), una frase que no entra en su pantalla, o el comando falló | `npm run voz-estado`; si una frase no entra, revisar los textos de esa fila y rehacer. Si el comando tarda demasiado, `npm run voz-medir` |
 | La voz pronuncia mal una palabra | El modelo no la conoce | Agregarla en `voz/pronunciacion.txt` (`palabra = cómo se dice`) y probar con `npm run voz-probar -- "frase"` |
+| Una marca dejó de publicar en TikTok después de sumar otra al mismo Buffer | Con dos marcas en la misma cuenta de Buffer, ningún canal se adivina | Cargar el canal de cada marca: `npm run cargar-clave -- BUFFER_TIKTOK --valor "<canal>"` (y `--marca <nombre>` en las otras) y reiniciar |
+| Una marca dejó de publicar en Instagram después de conectar otra | Al generar el token se desmarcó su página | Volver a generar el token con todas las páginas marcadas y correr `ig-conectar` en cada marca que se cortó |
+| "No existe la marca" en n8n o en el motor | La carpeta `marcas/<nombre>/` no está, o el motor no la conoce | `npm run marca -- --lista`; si está, reiniciar el motor |
 
 Al terminar, anotar en `AVANCE.md` el chequeo: fecha, qué falló, qué se arregló y qué queda pendiente.

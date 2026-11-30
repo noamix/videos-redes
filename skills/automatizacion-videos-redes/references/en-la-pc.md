@@ -21,6 +21,9 @@ Convenciones del motor que trae el plugin videos-redes (`sistema/` en la raíz d
 | `respaldos/` | Los de `npm run respaldo` (600). Tienen el `.env`: no se traen, no se leen y no se suben. |
 | `COMO-USARLO.md` | El manual del dueño con sus datos (paso 8 del armado). |
 | `voz/` | Voz en off (opcional). Los programas (`evaluar.py`, `instalar.sh`, `voz_videos.py`…) vienen con el plugin; `voz-instalar` agrega `.venv/`, `modelos/`, `llama.cpp-omni/` (liviana) y `config.json`; `voz-preparar`, `voces/<nombre>/` (la grabación del dueño: no sale de la compu); `voz-medir`, `medicion.json`. `pronunciacion.txt` (modelo: `pronunciacion.ejemplo.txt`) corrige cómo se dicen palabras puntuales. |
+| `marcas/<nombre>/` | Cada marca que no es la principal (la crea `npm run marca -- nueva`): `negocio.json` (sus datos, mismo formato), `.env` (600: lo que es suyo y `COMPARTE`; no se lee ni se muestra), `lineas.json`, `textos-plantillas.json` (si no está, usa las comunes), `musica/` (vacía = la común), `fotos/` (y su logo), y sus `datos/` y `salida/`. |
+| `n8n/flujo-<nombre>.json` | El flujo de n8n de cada otra marca (lleva la clave del motor: 600, no se lee ni se copia). |
+| `panel.html` | El panel de marcas y cuentas (`npm run panel`): se abre con doble clic. `panel-claude.html` es la versión para el costado del chat en claude.ai. Sin claves. |
 
 ### `config/negocio.json`
 
@@ -77,6 +80,11 @@ Convenciones del motor que trae el plugin videos-redes (`sistema/` en la raíz d
 | `npm run chrome-probar` | Qué navegador cerraría el motor para hacerle lugar a la voz. `-- --cerrar` lo cierra de verdad | Claude; `--cerrar`, solo con el OK del dueño |
 | `npm run voz-desinstalar` | Muestra qué borraría; `-- --si` saca la voz (las grabaciones quedan; `--todo` también las borra) | Claude, con el OK del dueño |
 | `npm run pruebas-voz` | Pruebas de la voz sin modelo | Claude, después de tocar `voz/` |
+| `npm run marca -- nueva <nombre> --comparte <…>` | Crea otra marca en `marcas/<nombre>/`, en pausa. `--comparte`: `todo`, `nada` o una lista de `buffer,telegram,google,gemini,voz` (lo que usa de la principal; se le pregunta al dueño). `--nombre "…"` completa el nombre | Claude, con la respuesta del dueño |
+| `npm run marca -- --lista` | Las marcas y cómo está cada una (sin claves) | Claude |
+| `npm run panel` | Arma `panel.html`. `-- --json`: los datos; `-- --modo claude --salida panel-claude.html`: la página para el costado del chat | Claude |
+
+**Con varias marcas,** los comandos de una marca llevan `--marca <nombre>` después del `--` de npm: `npm run chequeo -- --marca mitienda`, `npm run cargar-clave -- PLANILLA_ID --valor <id> --marca mitienda`, `npm run ig-conectar -- --marca mitienda`, `npm run n8n -- --importar --marca mitienda`, `npm run prueba -- --marca mitienda`. Sin `--marca`, es la principal. `npm run chequeo` sin `--marca` revisa todas.
 
 Pegar en la terminal: Ctrl+Shift+V en Linux. Mientras se pega una clave no se ve nada: es normal.
 
@@ -86,6 +94,7 @@ Pegar en la terminal: Ctrl+Shift+V en Linux. Mientras se pega una clave no se ve
 - **No secretas** (con `--valor`): `TELEGRAM_CHAT_ID`, `TELEGRAM_SILENCIO` (horas sin sonido, por defecto `23-7`), `PLANILLA_ID`, `N8N_GOOGLE_CRED_ID`, `MOTOR_HOST`, `MOTOR_URL_PARA_N8N`, `MOTOR_PUERTO`, `GEMINI_MODELO`, `TEXTOS_MODO`, `BUFFER_YOUTUBE`, `BUFFER_TIKTOK`, `BUFFER_REDES`, `BUFFER_YOUTUBE_CATEGORIA`, `IG_CUENTA`, `HYPERFRAMES_BROWSER_PATH`, `WP_URL`, `WP_USUARIO`.
 - **Voz en off** (no secretas; las carga `voz-instalar` y las ajusta `voz-medir`): `VOZ_MODO` (`auto` o `no`), `VOZ_COMANDO`, `VOZ_NOMBRE`, `VOZ_MEMORIA_MIN_MB`, `VOZ_TOPE_MEMORIA`, `VOZ_TOPE_SWAP`, `VOZ_HORARIO` (vacío = a cualquier hora), `VOZ_CERRAR_CHROME`, `VOZ_INACTIVO_MIN`, `VOZ_TIMEOUT_MIN`, `VOZ_URGENTE_DIAS`, `VOZ_AVISO` y `VOZ_TEMPO_MAX`. Para borrar un valor (por ejemplo, `VOZ_HORARIO` para que sea a cualquier hora): `--borrar`.
 - Después de cambiar el `.env`: `systemctl --user restart videos-redes`. Si cambian el puerto, la clave del motor, `PLANILLA_ID`, la credencial o `VOZ_HORARIO`: `npm run n8n` y volver a subir el flujo.
+- **El `.env` de otra marca** (`marcas/<nombre>/.env`, con `--marca`): `COMPARTE` (lo deja `marca nueva`) y lo suyo: `PLANILLA_ID`, `IG_*` (lo carga `ig-conectar`), `BUFFER_TIKTOK`, `BUFFER_YOUTUBE`, `BUFFER_REDES`, `N8N_MINUTO` (30 por defecto) y, si no comparte ese servicio, `BUFFER_API_KEY`, `TELEGRAM_CHAT_ID`, `N8N_GOOGLE_CRED_ID`, `GEMINI_API_KEY` o `VOZ_NOMBRE`. Lo del motor (`MOTOR_*`, `TELEGRAM_BOT_TOKEN`, `N8N_API_KEY`, el render y la voz de la compu) va siempre en el `.env` principal: `cargar-clave` lo manda ahí aunque se pida con `--marca`. Lo propio de cada marca (Instagram, canales, planilla, webhook) nunca pasa de la principal a las otras.
 
 ## Servicio y n8n
 
@@ -98,9 +107,9 @@ Pegar en la terminal: Ctrl+Shift+V en Linux. Mientras se pega una clave no se ve
 
 El plugin trae bloqueos (hooks) que frenan estas cosas aunque Claude se equivoque:
 
-- mostrar, traer, pisar o borrar el `.env`, `n8n/flujo.json` o los respaldos: para saber qué claves hay, `npm run cargar-clave -- --lista`; para crear el `.env` si falta, `cp -n .env.example .env && chmod 600 .env`;
+- mostrar, traer, pisar o borrar el `.env` (también el de cada marca, en `marcas/<nombre>/`), los flujos de `n8n/` o los respaldos: para saber qué claves hay, `npm run cargar-clave -- --lista` (con `--marca <nombre>` para otra marca); para crear el `.env` si falta, `cp -n .env.example .env && chmod 600 .env`;
 - escribir una clave en un comando (`IG_TOKEN_USUARIO='EAA…'`, `--valor` con una clave): la carga el dueño con `cargar-clave`;
-- buscar con `grep -r` en toda la carpeta sin excluir el `.env`: buscar en `motor/`, `config/`, `plantilla*/` o `n8n/docker-compose.yml`, o agregar `--exclude='.env*'`;
+- buscar con `grep -r` en toda la carpeta, en `marcas/` o en la carpeta de una marca sin excluir el `.env`: buscar en `motor/`, `config/`, `plantilla*/` o `n8n/docker-compose.yml`, o agregar `--exclude='.env*'`;
 - borrar volúmenes de Docker (`down -v`, `volume rm`, `prune` con volúmenes);
 - publicar desde la terminal (`/publicar-pendientes`, `media_publish`, `shareNow`);
 - traer al espacio de Claude la grabación de la voz del dueño (`voz/voces/`).

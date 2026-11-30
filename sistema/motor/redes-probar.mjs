@@ -5,14 +5,14 @@
 //   npm run redes-probar -- --ia         → además prueba la marca de IA (videos con voz)
 import { instagramConfigurado, ultimoVideo } from "./instagram.mjs";
 import { bufferConfigurado, canalesBuffer, probarEnvio } from "./buffer.mjs";
-import { CONFIG } from "./config.mjs";
+import { CONFIG, sufijoMarca } from "./config.mjs";
 
 function salir(texto) {
   console.log(texto);
   process.exit(1);
 }
 
-if (!bufferConfigurado()) salir("❌ Falta BUFFER_API_KEY en el .env: cargala con npm run cargar-clave -- BUFFER_API_KEY");
+if (!bufferConfigurado()) salir(`❌ Falta BUFFER_API_KEY en el .env: cargala con npm run cargar-clave -- BUFFER_API_KEY${sufijoMarca()}`);
 let canales;
 try {
   canales = await canalesBuffer();

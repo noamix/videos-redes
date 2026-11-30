@@ -52,7 +52,10 @@ async function aJpg(origen, destino) {
 }
 
 async function resolverLocal(valor) {
-  const candidatos = path.isAbsolute(valor) ? [valor] : [path.join(RUTAS.fotos, valor), path.join(RUTAS.raiz, valor)];
+  // Con ruta relativa: en fotos/ de la marca, en su carpeta y en la del sistema.
+  const candidatos = path.isAbsolute(valor)
+    ? [valor]
+    : [...new Set([path.join(RUTAS.fotos, valor), path.join(RUTAS.carpeta, valor), path.join(RUTAS.raiz, valor)])];
   for (const c of candidatos) if (existsSync(c)) return c;
   throw new Error(`no encontré el archivo ${valor} (ponelo en la carpeta fotos/)`);
 }

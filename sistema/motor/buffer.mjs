@@ -4,18 +4,33 @@
 // Instagram (o WordPress, si está cargado, de respaldo). Después, cada vez que n8n llama a
 // /publicar-pendientes, se revisa si cada red ya lo publicó y se avisa por Telegram con el link.
 import path from "node:path";
-import { CONFIG, RUTAS } from "./config.mjs";
+import { CONFIG, RUTAS, marcaEnCurso, nombresDeMarcas, obtenerMarca, sufijoMarca } from "./config.mjs";
 import { borrarDeWordpress, subirAWordpress, wordpressConfigurado } from "./instagram.mjs";
 import { enviarTexto } from "./telegram.mjs";
 import { escribirJson, leerJson, log, traer } from "./util.mjs";
 
-const PENDIENTES = path.join(RUTAS.datos, "buffer-pendientes.json");
+// Lo mandado a Buffer que todavía no salió: cada marca tiene el suyo, en su carpeta datos/.
+const PENDIENTES = () => path.join(RUTAS.datos, "buffer-pendientes.json");
 const REDES = {
   tiktok: { nombre: "TikTok", icono: "🎵", maxHashtags: 5, maxTexto: 2200 },
   // YouTube se usa solo si BUFFER_YOUTUBE dice qué canal: es fácil conectar por error el canal personal.
   youtube: { nombre: "YouTube", icono: "▶️", maxHashtags: 15, maxTexto: 4900, pedirEleccion: true },
 };
-let canalesGuardados = null;
+// Los canales de cada marca, una vez leídos (se vuelven a leer al reiniciar el motor).
+const canalesGuardados = new Map();
+
+/** ¿Otra marca usa la misma clave de Buffer? Entonces ninguna red se adivina: se elige siempre por nombre. */
+function claveCompartida() {
+  const yo = marcaEnCurso();
+  return nombresDeMarcas().some((id) => {
+    if (id === yo) return false;
+    try {
+      return obtenerMarca(id).config.buffer.clave === CONFIG.buffer.clave;
+    } catch {
+      return false;
+    }
+  });
+}
 
 export function bufferConfigurado() {
   return Boolean(CONFIG.buffer.clave);
@@ -36,7 +51,9 @@ async function buffer(query, variables = {}) {
   if (d.errors?.length) {
     const e = d.errors[0];
     const codigo = e.extensions?.code;
-    if (codigo === "UNAUTHORIZED") throw new Error("Buffer rechazó la clave de API (BUFFER_API_KEY). Creá otra en publish.buffer.com/settings/api y cargala con npm run cargar-clave -- BUFFER_API_KEY");
+    if (codigo === "UNAUTHORIZED") {
+      throw new Error(`Buffer rechazó la clave de API (BUFFER_API_KEY). Creá otra en publish.buffer.com/settings/api y cargala con npm run cargar-clave -- BUFFER_API_KEY${sufijoMarca()}`);
+    }
     throw new Error(`Buffer: ${e.message}${codigo ? ` (${codigo})` : ""}`);
   }
   if (!r.ok || !d.data) throw new Error(`Buffer respondió ${r.status}`);
@@ -50,7 +67,7 @@ const normal = (s) => String(s || "").replace(/^@/, "").trim().toLowerCase();
  * BUFFER_TIKTOK / BUFFER_YOUTUBE eligen la cuenta si hay más de una; BUFFER_REDES limita las redes (por defecto, todas).
  */
 export async function canalesBuffer() {
-  if (canalesGuardados) return canalesGuardados;
+  if (canalesGuardados.has(marcaEnCurso())) return canalesGuardados.get(marcaEnCurso());
   const { account } = await buffer("query { account { organizations { id name } } }");
   const todos = [];
   for (const org of account?.organizations || []) {
@@ -60,6 +77,8 @@ export async function canalesBuffer() {
     todos.push(...(d.channels || []));
   }
   const elegidas = CONFIG.buffer.redes.length ? CONFIG.buffer.redes : Object.keys(REDES);
+  // Si otra marca usa la misma cuenta de Buffer, ninguna red se adivina: podría publicar en la de la otra marca.
+  const compartida = claveCompartida();
   const salida = { avisos: [] };
   for (const red of Object.keys(REDES)) {
     salida[red] = null;
@@ -67,16 +86,16 @@ export async function canalesBuffer() {
     const deLaRed = todos.filter((c) => normal(c.service) === red);
     if (!deLaRed.length) continue;
     const buscado = normal(CONFIG.buffer.canales[red]);
-    if (!buscado && REDES[red].pedirEleccion) {
+    if (!buscado && (REDES[red].pedirEleccion || compartida)) {
       salida.avisos.push(
-        `${REDES[red].nombre} está conectado en Buffer (${deLaRed.map((x) => x.displayName || x.name).join(", ")}), pero no se usa hasta que cargues el nombre del canal: npm run cargar-clave -- BUFFER_${red.toUpperCase()} --valor "<nombre del canal>".`,
+        `${REDES[red].nombre} está conectado en Buffer (${deLaRed.map((x) => x.displayName || x.name).join(", ")}), pero no se usa hasta que cargues el nombre del canal${compartida ? " (otra marca usa la misma cuenta de Buffer)" : ""}: npm run cargar-clave -- BUFFER_${red.toUpperCase()} --valor "<nombre del canal>"${sufijoMarca()}.`,
       );
       continue;
     }
     if (!buscado && deLaRed.length > 1) {
       // Con varias cuentas de la misma red no se adivina: podría publicar en la equivocada.
       salida.avisos.push(
-        `Hay ${deLaRed.length} cuentas de ${REDES[red].nombre} en Buffer (${deLaRed.map((x) => x.displayName || x.name).join(", ")}): elegí una con npm run cargar-clave -- BUFFER_${red.toUpperCase()} --valor "<nombre>". Mientras tanto, ${REDES[red].nombre} no se usa.`,
+        `Hay ${deLaRed.length} cuentas de ${REDES[red].nombre} en Buffer (${deLaRed.map((x) => x.displayName || x.name).join(", ")}): elegí una con npm run cargar-clave -- BUFFER_${red.toUpperCase()} --valor "<nombre>"${sufijoMarca()}. Mientras tanto, ${REDES[red].nombre} no se usa.`,
       );
       continue;
     }
@@ -91,7 +110,7 @@ export async function canalesBuffer() {
   if (!salida.tiktok && !salida.youtube) {
     throw new Error(salida.avisos[0] || "No hay ninguna cuenta de TikTok ni de YouTube conectada en Buffer (Buffer → Connect channel)");
   }
-  canalesGuardados = salida;
+  canalesGuardados.set(marcaEnCurso(), salida);
   return salida;
 }
 
@@ -217,7 +236,7 @@ export async function mandarARedes({ producto, fecha, caption, gancho, urlInstag
     for (const x of enviados) {
       pendientes.push({ id: x.id, red: x.red, producto, fecha, enviado: new Date().toISOString(), wp: medioWp?.id || null });
     }
-    await escribirJson(PENDIENTES, pendientes);
+    await escribirJson(PENDIENTES(), pendientes);
   } else if (medioWp) {
     await borrarDeWordpress(medioWp.id).catch(() => {});
   }
@@ -225,7 +244,7 @@ export async function mandarARedes({ producto, fecha, caption, gancho, urlInstag
 }
 
 async function leerPendientes() {
-  return leerJson(PENDIENTES, []);
+  return leerJson(PENDIENTES(), []);
 }
 
 /** Revisa lo mandado a Buffer y avisa por Telegram cuando cada red lo publica o lo rechaza. */
@@ -262,7 +281,7 @@ export async function revisarRedes() {
   for (const wp of new Set(pendientes.map((x) => x.wp).filter(Boolean))) {
     if (!enUso.has(wp)) await borrarDeWordpress(wp).catch(() => {});
   }
-  await escribirJson(PENDIENTES, siguen);
+  await escribirJson(PENDIENTES(), siguen);
 }
 
 /** Prueba sin publicar: arma un borrador en cada red con ese video (Buffer lo baja y lo revisa) y lo borra. */

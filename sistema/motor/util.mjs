@@ -3,11 +3,14 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { CONFIG } from "./config.mjs";
+import { CONFIG, PRINCIPAL, marcaEnCurso } from "./config.mjs";
 
 export function log(...args) {
   const hora = new Date().toLocaleString("es-AR", { timeZone: CONFIG.zona, hour12: false });
-  console.log(`[${hora}]`, ...args);
+  // Con varias marcas, lo de cada una sale con su nombre: [mitienda] Generando video…
+  const marca = marcaEnCurso();
+  if (marca === PRINCIPAL) console.log(`[${hora}]`, ...args);
+  else console.log(`[${hora}] [${marca}]`, ...args);
 }
 
 export const esperar = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,6 +1,6 @@
 {
   "name": "videos-redes-sistema",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Videos diarios de productos para Instagram, TikTok y YouTube Shorts: planilla + n8n + HyperFrames + Gemini + Telegram + Buffer, con voz en off opcional (VoxCPM2)",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -17,6 +17,8 @@
     "ig-probar": "node motor/ig-probar.mjs",
     "redes-probar": "node motor/redes-probar.mjs",
     "cargar-clave": "node motor/cargar-clave.mjs",
+    "marca": "node motor/marca.mjs",
+    "panel": "node motor/panel.mjs",
     "respaldo": "node motor/respaldo.mjs",
     "pruebas": "node pruebas/pruebas.mjs",
     "pruebas-voz": "python3 voz/pruebas_voz.py",

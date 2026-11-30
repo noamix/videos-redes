@@ -3,9 +3,10 @@
 //   npm run prueba -- pedido.json          → usa un pedido propio (mismo formato que manda n8n)
 //   agregá --sin-telegram para no mandarlo al celular y --sin-voz para no armar la voz en off
 //   (con voz, mirá antes que haya memoria libre: npm run voz-estado)
+//   --marca mitienda: con los datos, el estilo y el Telegram de otra marca
 // En Telegram sale marcado como PRUEBA y sus botones no cambian la planilla.
 import fs from "node:fs/promises";
-import { CONFIG } from "./config.mjs";
+import { CONFIG, negocioTexto } from "./config.mjs";
 import { generar } from "./flujo.mjs";
 import { fechaLocal, sumarDias } from "./util.mjs";
 
@@ -18,7 +19,7 @@ if (archivo) {
   const p = CONFIG.productoPrueba;
   if (!p?.producto) {
     console.log(
-      '❌ Falta el producto de prueba. En config/negocio.json agregá, por ejemplo:\n   "producto_prueba": { "producto": "Nombre del producto", "link": "https://tu-web/producto/...", "linea": "nombre-de-la-linea" }',
+      `❌ Falta el producto de prueba. En ${negocioTexto()} agregá, por ejemplo:\n   "producto_prueba": { "producto": "Nombre del producto", "link": "https://tu-web/producto/...", "linea": "nombre-de-la-linea" }`,
     );
     process.exit(1);
   }

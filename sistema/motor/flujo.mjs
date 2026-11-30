@@ -2,7 +2,7 @@
 import fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { CONFIG, RUTAS, datosDeLinea } from "./config.mjs";
+import { CONFIG, RUTAS, conMarca, datosDeLinea, marcaEnCurso, negocioTexto } from "./config.mjs";
 import { prepararFotos } from "./fotos.mjs";
 import { publicarReel } from "./instagram.mjs";
 import { mandarARedes, revisarRedes } from "./buffer.mjs";
@@ -52,13 +52,19 @@ export function lineasDeProductos(prods) {
   return vistas;
 }
 
-// ---------- Cola: un video a la vez (renderizar usa mucha CPU) ----------
+// ---------- Cola: un video a la vez (renderizar usa mucha CPU, y la voz mucha memoria) ----------
+// La cola es una sola para todas las marcas: los videos de dos marcas nunca se arman a la vez.
 let cola = Promise.resolve();
+// Los videos que se están armando, por marca y fecha ("mitienda|2026-12-03"): dos marcas tienen video el mismo día.
 const enCurso = new Set();
+const claveDe = (fecha) => `${marcaEnCurso()}|${fecha}`;
 export const ocupado = () => enCurso.size > 0;
 
 function enCola(tarea) {
-  const corrida = cola.then(tarea, tarea);
+  // Cada tarea corre con la marca que la pidió, aunque espere en la cola detrás de otra marca.
+  const marca = marcaEnCurso();
+  const conLaSuya = () => conMarca(marca, tarea);
+  const corrida = cola.then(conLaSuya, conLaSuya);
   cola = corrida.catch(() => {});
   return corrida;
 }
@@ -70,7 +76,7 @@ function enCola(tarea) {
  */
 export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal(), ahora = new Date()) {
   if (CONFIG.pausado) {
-    return { hoy, filas_nuevas: [], a_generar: [], resumen: "En pausa (config/negocio.json): no se agenda ni se genera nada" };
+    return { hoy, filas_nuevas: [], a_generar: [], resumen: `En pausa (${negocioTexto()}): no se agenda ni se genera nada` };
   }
   const prods = productos.map(claves).filter((p) => p.producto && !esNo(p.activo));
   for (const p of prods) p._id = idProducto(p);
@@ -124,7 +130,7 @@ export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal
   const fin = deDia ? sumarDias(hoy, Math.min(CONFIG.diasAdelante, CONFIG.voz.urgenteDias)) : sumarDias(hoy, CONFIG.diasAdelante);
   const esperanLaNoche = [];
   const candidatas = [...porFecha.values()].filter((r) => {
-    const toca = r.fecha >= hoy && ["", "pendiente", "rehacer"].includes(estadoDe(r)) && !enCurso.has(r.fecha);
+    const toca = r.fecha >= hoy && ["", "pendiente", "rehacer"].includes(estadoDe(r)) && !enCurso.has(claveDe(r.fecha));
     if (toca && r.fecha > fin && r.fecha <= sumarDias(hoy, CONFIG.diasAdelante)) esperanLaNoche.push(r.fecha);
     return toca && r.fecha <= fin;
   });
@@ -335,8 +341,9 @@ export async function generar(p) {
   const fecha = normalizarFecha(p.fecha);
   const base = { fecha: fecha || String(p.fecha || ""), linea: p.linea || "", producto_id: p.producto_id || "", producto: p.producto || "" };
   if (!fecha) return { ...base, estado: "error", nota: "Fecha inválida", actualizado: ahoraTexto() };
-  if (enCurso.has(fecha)) return { fecha, nota: "Este video ya se estaba generando" };
-  enCurso.add(fecha);
+  const clave = claveDe(fecha);
+  if (enCurso.has(clave)) return { fecha, nota: "Este video ya se estaba generando" };
+  enCurso.add(clave);
   try {
     log(`Generando video del ${fecha}: ${p.producto}`);
     const fila = await enCola(() => generarAhora(p, base));
@@ -349,20 +356,22 @@ export async function generar(p) {
     ).catch(() => {});
     return { ...base, estado: "error", nota: e.message.slice(0, 480), actualizado: ahoraTexto() };
   } finally {
-    enCurso.delete(fecha);
+    enCurso.delete(clave);
   }
 }
 
 // ---------- 3. Publicar en Instagram ----------
-let publicando = false;
+// Una publicación a la vez por marca.
+const publicando = new Set();
 
 export async function publicarPendientes({ calendario = [] }) {
   // Avisa por Telegram si TikTok o YouTube ya publicaron (o rechazaron) lo que se les mandó por Buffer.
   await revisarRedes().catch((e) => log(`Buffer: no pude revisar los envíos: ${e.message}`));
-  if (CONFIG.pausado) return { filas: [], nota: "En pausa (config/negocio.json): no se publica nada" };
+  if (CONFIG.pausado) return { filas: [], nota: `En pausa (${negocioTexto()}): no se publica nada` };
   const hoy = fechaLocal();
   if (horaLocal() < hora(CONFIG.horaPublicacion)) return { filas: [], nota: "Todavía no es la hora de publicar" };
-  if (publicando) return { filas: [], nota: "Ya hay una publicación en curso" };
+  const marca = marcaEnCurso();
+  if (publicando.has(marca)) return { filas: [], nota: "Ya hay una publicación en curso" };
   const r = calendario
     .map(claves)
     .map((x) => ({ ...x, fecha: normalizarFecha(x.fecha) }))
@@ -375,7 +384,7 @@ export async function publicarPendientes({ calendario = [] }) {
     await enviarTexto(`❌ Hoy no pude publicar en Instagram: no encuentro el archivo "${r.archivo}".`).catch(() => {});
     return { filas: [{ ...base, estado: "error_ig", nota: `No encuentro el archivo ${r.archivo || "(vacío)"}`, actualizado: ahoraTexto() }] };
   }
-  publicando = true;
+  publicando.add(marca);
   try {
     // Si el video lleva voz hecha con IA, se publica con la marca oficial de cada red ("Información de IA").
     const conIa = await sondear(ruta)
@@ -440,6 +449,6 @@ export async function publicarPendientes({ calendario = [] }) {
     ).catch(() => {});
     return { filas: [{ ...base, estado: "error_ig", nota: e.message.slice(0, 480), actualizado: ahoraTexto() }] };
   } finally {
-    publicando = false;
+    publicando.delete(marca);
   }
 }

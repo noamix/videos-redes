@@ -36,6 +36,7 @@ El motor (`sistema/`) viene en el plugin. HyperFrames y GSAP se instalan solos c
   - Depurador de identificadores de acceso: https://developers.facebook.com/tools/debug/accesstoken
 - **Instagram profesional**, vinculado a una página de Facebook. Gratis.
 - **Buffer, plan Free:** publica en TikTok y YouTube Shorts. Gratis. https://buffer.com
+  - 3 canales por cuenta: una marca con TikTok y YouTube usa 2. Con varias marcas, si no entran, una cuenta de Buffer aparte por marca, con el correo de esa marca (también gratis).
   - La clave se crea en https://publish.buffer.com/settings/api
   - Documentación de la API: https://developers.buffer.com
 - **TikTok** (la cuenta) y **YouTube** (el canal; con YouTube Studio se suben a mano los videos largos). Gratis.
@@ -48,6 +49,7 @@ El motor (`sistema/`) viene en el plugin. HyperFrames y GSAP se instalan solos c
 - **TikTok.**
 - **Telegram.**
 - **Buffer** (se crea gratis durante el armado).
+- **Para otra marca en el mismo sistema:** su Instagram profesional con su página de Facebook (lo normal es que la administre el mismo usuario), su TikTok, su canal de YouTube y, si hace falta, su cuenta de Buffer. Conviene un correo propio de la marca para esas cuentas.
 
 ## Costo y tiempo
 

@@ -54,8 +54,36 @@ Esta carpeta es la que el plugin **videos-redes** copia a la PC (`~/videos-redes
 | `npm run voz-probar -- "frase"` / `npm run voz-estado` | Genera una frase para escucharla / estado de la voz |
 | `npm run voz-desinstalar` | Saca la voz (`-- --si` para hacerlo) |
 | `npm run chrome-probar` | Muestra qué navegador cerraría el motor para hacerle lugar a la voz, sin tocar nada |
+| `npm run marca -- nueva <nombre> --comparte …` | Suma otra marca en `marcas/<nombre>/`, en pausa (ver "Varias marcas"). `-- --lista`: las marcas y cómo está cada una |
+| `npm run panel` | Arma `panel.html`: cada marca, sus cuentas y lo que le falta (`-- --json`: los datos; `-- --modo claude`: para el costado del chat en claude.ai) |
 
 Servicio: `systemctl --user restart videos-redes` · registro: `journalctl --user -u videos-redes -f`.
+
+## Varias marcas
+
+El mismo motor maneja varias marcas, cada una con su catálogo, su estilo, su planilla, su flujo de n8n y sus cuentas de Instagram, TikTok y YouTube. La carpeta del sistema es la marca **principal**; cada otra marca va en `marcas/<nombre>/`.
+
+```
+marcas/mitienda/
+  negocio.json            sus datos (mismo formato que config/negocio.json)
+  .env                    (600) lo suyo: COMPARTE, PLANILLA_ID, IG_*, BUFFER_TIKTOK, BUFFER_YOUTUBE…
+  lineas.json             sus líneas
+  textos-plantillas.json  sus frases sin IA (si no está, usa las comunes)
+  musica/  fotos/         su música (vacía = la común) y sus fotos o su logo
+  datos/  salida/         su estado y sus videos
+```
+
+1. `npm run marca -- nueva mitienda --comparte telegram,google,gemini,voz --nombre "Mi Tienda"`. `--comparte` dice qué usa de la principal (`todo`, `nada` o una lista de `buffer,telegram,google,gemini,voz`); lo que no comparte, no se hereda. Sin `--comparte`, en una terminal lo pregunta.
+2. Sus claves y valores van con `--marca`: `npm run cargar-clave -- PLANILLA_ID --valor <id> --marca mitienda`, `npm run ig-conectar -- --marca mitienda`, `npm run cargar-clave -- BUFFER_API_KEY --marca mitienda` (si tiene su propio Buffer).
+3. `systemctl --user restart videos-redes`, `npm run chequeo -- --marca mitienda`, `npm run prueba -- --marca mitienda` y `npm run n8n -- --importar --marca mitienda`.
+4. Con todo bien: `"pausado": false` en su `negocio.json`.
+
+Cómo se reparte:
+- **De cada marca, nunca se hereda:** Instagram, los canales de Buffer, la planilla, el webhook de n8n (`videos-redes-respuesta-<nombre>`), el minuto de n8n (`N8N_MINUTO`: 0 la principal, 30 las otras) y WordPress. Una marca sin configurar nunca publica en las cuentas de otra.
+- **Del motor, siempre la principal:** el puerto y la clave del motor, el bot de Telegram, la voz de la compu (comando, memoria, horario) y el render.
+- **A elección (`COMPARTE`):** la cuenta de Buffer, el chat de Telegram, la credencial de Google de n8n, la clave de Gemini y la voz. Si dos marcas comparten Buffer, cada una elige sus canales por nombre (con dos marcas no se adivina).
+
+En Telegram, con varias marcas cada mensaje dice de cuál es ("[Mi Tienda] ✅ Publicado en Instagram…") y los botones de cada video van al flujo de su marca. Los videos se arman de a uno aunque sean de marcas distintas. `npm run chequeo` revisa lo común, cada marca y que ninguna pise a otra.
 
 ## Voz en off (opcional)
 
@@ -81,7 +109,7 @@ Cómo la usa el motor:
 
 ## Reglas
 
-- Las claves no se muestran, no se copian y no se suben. El `.env`, `n8n/flujo.json` y `respaldos/` las tienen.
+- Las claves no se muestran, no se copian y no se suben. El `.env`, `marcas/*/.env`, los flujos de `n8n/` y `respaldos/` las tienen.
 - Las pruebas son siempre sin publicar. Publicar lo decide el dueño (aprobando en Telegram).
 - Nunca `docker compose down -v`: borra el flujo, las credenciales y el historial de n8n.
 - La voz en off solo con la voz del dueño o de alguien que dio permiso, y siempre con el aviso de IA. La grabación (`voz/voces/`) no sale de la compu.

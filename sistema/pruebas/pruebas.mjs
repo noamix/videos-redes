@@ -42,6 +42,7 @@ async function probar(nombre, fn) {
 const TOKEN_TG = "123456:TOKEN_FALSO_DE_TELEGRAM";
 const CHAT = "777";
 const CLAVE_BUFFER = "CLAVE_FALSA_DE_BUFFER";
+const CLAVE_BUFFER_2 = "CLAVE_FALSA_DE_BUFFER_DOS";
 const CLAVE_MOTOR = "clave-del-motor-de-prueba";
 const CLAVE_GEMINI = "CLAVE_FALSA_DE_GEMINI";
 const TEXTOS_BUENOS = {
@@ -74,7 +75,7 @@ await correrFfmpeg(["-f", "lavfi", "-i", "color=c=black:s=540x960:d=1", "-c:v", 
 const VIDEO = await fs.readFile(ARCHIVO_VIDEO);
 
 // ---------- Servidor falso ----------
-const estado = { telegram: [], updates: [], gemini: [], geminiRespuestas: [], graph: [], publicados: 0, rupload: [], buffer: [], borrados: [], n8n: [], n8nApi: [], flujos: [], rechazarIa: false };
+const estado = { telegram: [], updates: [], gemini: [], geminiRespuestas: [], graph: [], publicados: 0, publicadosEn: [], rupload: [], buffer: [], borrados: [], n8n: [], n8nApi: [], flujos: [], rechazarIa: false, segundaPagina: false, n8nFalla: false };
 let contador = 0;
 let BASE = "";
 
@@ -145,7 +146,7 @@ const servidor = http.createServer(async (req, res) => {
       estado.graph.push({ metodo: req.method, ruta, token, form: Object.fromEntries(form) });
       if (token === "VENCIDO") return json(400, { error: { code: 190, message: "Error validating access token" } });
       if (ruta === "/debug_token") {
-        const pagina = url.searchParams.get("input_token") === "EAA_TOKEN_DE_PAGINA";
+        const pagina = ["EAA_TOKEN_DE_PAGINA", "EAA_TOKEN_DE_PAGINA_2"].includes(url.searchParams.get("input_token"));
         return json(200, {
           data: {
             is_valid: true,
@@ -155,21 +156,30 @@ const servidor = http.createServer(async (req, res) => {
         });
       }
       if (ruta === "/me/accounts") {
-        return json(200, { data: [{ id: "pag1", name: "Página de prueba", access_token: "EAA_TOKEN_DE_PAGINA", instagram_business_account: { id: "ig1", username: "cuenta_prueba" } }] });
+        const paginas = [{ id: "pag1", name: "Página de prueba", access_token: "EAA_TOKEN_DE_PAGINA", instagram_business_account: { id: "ig1", username: "cuenta_prueba" } }];
+        // Con varias marcas, el mismo usuario de Facebook maneja dos páginas, cada una con su Instagram.
+        if (estado.segundaPagina) paginas.push({ id: "pag2", name: "Página dos", access_token: "EAA_TOKEN_DE_PAGINA_2", instagram_business_account: { id: "ig2", username: "cuenta_dos" } });
+        return json(200, { data: paginas });
       }
-      if (ruta === "/ig1" && req.method === "GET") return json(200, { id: "ig1", username: "cuenta_prueba" });
-      if (ruta === "/ig1/content_publishing_limit") return json(200, { data: [{ quota_usage: 1, config: { quota_total: 100 } }] });
-      if (ruta === "/ig1/media" && req.method === "POST") {
+      // Cada cuenta de Instagram solo acepta el token de su página.
+      const cuentaIg = (ruta.match(/^\/(ig[12])(?:\/|$)/) || [])[1];
+      if (cuentaIg && token !== (cuentaIg === "ig1" ? "EAA_TOKEN_DE_PAGINA" : "EAA_TOKEN_DE_PAGINA_2")) {
+        return json(400, { error: { code: 190, message: `Token de otra cuenta para ${cuentaIg}` } });
+      }
+      if (cuentaIg && ruta === `/${cuentaIg}` && req.method === "GET") return json(200, { id: cuentaIg, username: cuentaIg === "ig1" ? "cuenta_prueba" : "cuenta_dos" });
+      if (cuentaIg && ruta === `/${cuentaIg}/content_publishing_limit`) return json(200, { data: [{ quota_usage: 1, config: { quota_total: 100 } }] });
+      if (cuentaIg && ruta === `/${cuentaIg}/media` && req.method === "POST") {
         if (estado.rechazarIa && form.get("is_ai_generated")) return json(400, { error: { code: 100, message: "(#100) Param is_ai_generated is not supported" } });
         const id = `cont${++contador}`;
         return json(200, form.get("upload_type") === "resumable" ? { id, uri: `${BASE}/rupload/ig-api-upload/${m[1]}/${id}` } : { id });
       }
-      if (ruta === "/ig1/media" && req.method === "GET") {
+      if (cuentaIg && ruta === `/${cuentaIg}/media` && req.method === "GET") {
         return json(200, { data: [{ id: "med1", media_type: "VIDEO", media_url: `${BASE}/video.mp4`, permalink: "https://www.instagram.com/reel/prueba/" }] });
       }
       if (/^\/cont\d+$/.test(ruta)) return json(200, { status_code: "FINISHED", status: "Finished" });
-      if (ruta === "/ig1/media_publish") {
+      if (cuentaIg && ruta === `/${cuentaIg}/media_publish`) {
         estado.publicados++;
+        estado.publicadosEn.push(cuentaIg);
         return json(200, { id: "med1" });
       }
       if (ruta === "/med1") return json(200, { permalink: "https://www.instagram.com/reel/prueba/", media_url: `${BASE}/video.mp4` });
@@ -179,15 +189,22 @@ const servidor = http.createServer(async (req, res) => {
     if (p === "/buffer") {
       const q = JSON.parse(buf.toString());
       estado.buffer.push({ auth: req.headers.authorization, query: q.query, variables: q.variables });
-      if (req.headers.authorization !== `Bearer ${CLAVE_BUFFER}`) return json(200, { errors: [{ message: "Unauthorized", extensions: { code: "UNAUTHORIZED" } }] });
-      if (/organizations/.test(q.query)) return json(200, { data: { account: { organizations: [{ id: "org1", name: "Org" }] } } });
+      // Dos cuentas de Buffer: la de la marca principal y otra aparte (la de la segunda marca), cada una con sus canales.
+      const segundaCuenta = req.headers.authorization === `Bearer ${CLAVE_BUFFER_2}`;
+      if (req.headers.authorization !== `Bearer ${CLAVE_BUFFER}` && !segundaCuenta) return json(200, { errors: [{ message: "Unauthorized", extensions: { code: "UNAUTHORIZED" } }] });
+      if (/organizations/.test(q.query)) return json(200, { data: { account: { organizations: [{ id: segundaCuenta ? "org2" : "org1", name: "Org" }] } } });
       if (/channels\(/.test(q.query)) {
         return json(200, {
           data: {
-            channels: [
-              { id: "ch-tt", name: "cuenta_tiktok", displayName: "cuenta_tiktok", service: "tiktok", isQueuePaused: false },
-              { id: "ch-yt", name: "canal", displayName: "Canal de Prueba", service: "youtube", isQueuePaused: false },
-            ],
+            channels: segundaCuenta
+              ? [
+                  { id: "ch-tt2", name: "cuenta_tiktok_dos", displayName: "cuenta_tiktok_dos", service: "tiktok", isQueuePaused: false },
+                  { id: "ch-yt2", name: "canal2", displayName: "Canal Dos", service: "youtube", isQueuePaused: false },
+                ]
+              : [
+                  { id: "ch-tt", name: "cuenta_tiktok", displayName: "cuenta_tiktok", service: "tiktok", isQueuePaused: false },
+                  { id: "ch-yt", name: "canal", displayName: "Canal de Prueba", service: "youtube", isQueuePaused: false },
+                ],
           },
         });
       }
@@ -234,6 +251,8 @@ const servidor = http.createServer(async (req, res) => {
       }
     }
     if (p.startsWith("/webhook/")) {
+      // n8nFalla: n8n caído (las respuestas de Telegram quedan en cola y se reintentan).
+      if (estado.n8nFalla) return json(503, { message: "n8n caído" });
       estado.n8n.push({ ruta: p, datos: JSON.parse(buf.toString() || "{}") });
       return json(200, { ok: true });
     }
@@ -294,6 +313,8 @@ await fs.writeFile(path.join(TMP, ".env.prueba"), "", { mode: 0o600 });
 const ENTORNO = {
   VIDEOS_ENV: path.join(TMP, ".env.prueba"),
   VIDEOS_NEGOCIO: ARCHIVO_NEGOCIO,
+  // Las otras marcas (marcas/<nombre>/) van en la carpeta temporal; hasta las pruebas de varias marcas no hay ninguna.
+  VIDEOS_MARCAS: path.join(TMP, "marcas"),
   CARPETA_SALIDA: path.join(TMP, "salida"),
   CARPETA_DATOS: path.join(TMP, "datos"),
   CARPETA_TRABAJOS: path.join(TMP, "trabajos"),
@@ -337,16 +358,16 @@ function correrNode(script, args = [], { entrada = "", env = {}, timeoutMs = 180
 }
 
 // Los módulos se cargan después de preparar el entorno (la configuración se lee al importarlos).
-const { CONFIG, RUTAS, refrescarNegocio } = await import("../motor/config.mjs");
+const { CONFIG, RUTAS, refrescarNegocio, conMarca, nombresDeMarcas } = await import("../motor/config.mjs");
 RUTAS.lineas = path.join(TMP, "lineas.json");
 const { planificar, publicarPendientes, generar } = await import("../motor/flujo.mjs");
-const { controlar, escribirTextos } = await import("../motor/textos.mjs");
+const { controlar, escribirTextos, modoTextos } = await import("../motor/textos.mjs");
 const { textosDePlantilla } = await import("../motor/plantillas.mjs");
 const { analizarPagina } = await import("../motor/pagina.mjs");
 const { armarPrecio } = await import("../motor/precio.mjs");
-const { publicarReel, probarSubida } = await import("../motor/instagram.mjs");
-const { canalesBuffer, mandarARedes, probarEnvio, revisarRedes } = await import("../motor/buffer.mjs");
-const { enviarRevision, iniciarEscucha, detenerEscucha } = await import("../motor/telegram.mjs");
+const { publicarReel, probarSubida, instagramConfigurado } = await import("../motor/instagram.mjs");
+const { canalesBuffer, mandarARedes, probarEnvio, revisarRedes, bufferConfigurado } = await import("../motor/buffer.mjs");
+const { enviarRevision, iniciarEscucha, detenerEscucha, reintentarPendientes, telegramConfigurado } = await import("../motor/telegram.mjs");
 const { fechaLocal, sumarDias } = await import("../motor/util.mjs");
 const hoy = fechaLocal();
 
@@ -625,6 +646,336 @@ await probar("motor y chequeo", async () => {
 });
 if (motor) motor.kill("SIGTERM");
 
+// ---------- 12. Varias marcas ----------
+// Una segunda marca con su Instagram (otra página del mismo usuario de Facebook), su propia cuenta de Buffer y su
+// planilla, que comparte el chat de Telegram, Gemini, la credencial de Google y la voz. Al final se borra la carpeta
+// marcas/, así el resto de las pruebas sigue con una sola marca.
+const MARCAS = ENTORNO.VIDEOS_MARCAS;
+const CARPETA_DOS = path.join(MARCAS, "segunda");
+const tocar = async (archivo) => {
+  const t = new Date(Date.now() + Math.floor(Math.random() * 100000) + 1000);
+  await fs.utimes(archivo, t, t);
+};
+
+await probar("varias marcas: crear una marca", async () => {
+  const sinElegir = await correrNode("motor/marca.mjs", ["nueva", "segunda"]);
+  ver(
+    "Sin decir qué comparte con la principal no la crea: pide preguntarle al dueño",
+    sinElegir.codigo === 1 && /--comparte/.test(sinElegir.salida) && /Buffer/.test(sinElegir.salida) && !existsSync(CARPETA_DOS),
+    sinElegir.salida,
+  );
+  const malNombre = await correrNode("motor/marca.mjs", ["nueva", "Mi Marca", "--comparte", "todo"]);
+  const reservado = await correrNode("motor/marca.mjs", ["nueva", "principal", "--comparte", "todo"]);
+  const malServicio = await correrNode("motor/marca.mjs", ["nueva", "otra", "--comparte", "buffer,whatsapp"]);
+  ver("No acepta nombres que no sirven ni servicios que no existen", malNombre.codigo === 1 && reservado.codigo === 1 && malServicio.codigo === 1 && /whatsapp/.test(malServicio.salida));
+  const r = await correrNode("motor/marca.mjs", ["nueva", "segunda", "--comparte", "telegram,gemini,google,voz", "--nombre", "SEGUNDA MARCA"]);
+  const negocio = JSON.parse(await fs.readFile(path.join(CARPETA_DOS, "negocio.json"), "utf8"));
+  const env = await fs.readFile(path.join(CARPETA_DOS, ".env"), "utf8");
+  const plantillas = JSON.parse(await fs.readFile(path.join(CARPETA_DOS, "textos-plantillas.json"), "utf8"));
+  const lineasDos = JSON.parse(await fs.readFile(path.join(CARPETA_DOS, "lineas.json"), "utf8"));
+  const permisos = (statSync(path.join(CARPETA_DOS, ".env")).mode & 0o777).toString(8);
+  const permisosDatos = (statSync(path.join(CARPETA_DOS, "datos")).mode & 0o777).toString(8);
+  ver(
+    "Crea marcas/segunda/ en pausa, con la zona y la hora de la principal",
+    r.codigo === 0 && negocio.pausado === true && negocio.nombre === "SEGUNDA MARCA" && negocio.zona_horaria === CONFIG.zona && negocio.hora_publicacion === CONFIG.horaPublicacion,
+    r.salida,
+  );
+  ver("Su .env (600) dice qué comparte, y datos/ queda en 700", /^COMPARTE=telegram,gemini,google,voz$/m.test(env) && permisos === "600" && permisosDatos === "700", `${env} ${permisos} ${permisosDatos}`);
+  ver(
+    "Arranca con la línea genérica y las frases comunes, sin las líneas ni los productos de la principal",
+    Object.keys(lineasDos).filter((k) => !k.startsWith("_")).join() === "default" &&
+      Object.keys(plantillas.lineas || {}).every((k) => k === "_ejemplo_linea") &&
+      (plantillas.productos || []).length === 0 &&
+      Boolean(plantillas.comunes),
+  );
+  ver(
+    "Dice qué sigue: Buffer aparte, Instagram con todas las páginas marcadas y los comandos con --marca",
+    /Aparte: Buffer/.test(r.salida) && /dejá marcadas todas las páginas/.test(r.salida) && /npm run prueba -- --marca segunda/.test(r.salida),
+    r.salida,
+  );
+  const otraVez = await correrNode("motor/marca.mjs", ["nueva", "segunda", "--comparte", "todo"]);
+  ver("No la crea dos veces", otraVez.codigo === 1 && /ya existe/.test(otraVez.salida));
+});
+
+await probar("varias marcas: claves y cuentas de la marca", async () => {
+  const negocio = JSON.parse(await fs.readFile(path.join(CARPETA_DOS, "negocio.json"), "utf8"));
+  Object.assign(negocio, {
+    web: "https://www.segunda-marca.com.ar",
+    que_vende: "un taller de llaveros y macetas impresos en 3D",
+    publico: "regalerías y emprendedores",
+    cuentas: { instagram: "@cuenta_dos" },
+    hora_publicacion: "00:00",
+    estilo: "clasico",
+    colores: { principal: "#22C55E", oscuro: "#052E16" },
+  });
+  await fs.writeFile(path.join(CARPETA_DOS, "negocio.json"), JSON.stringify(negocio, null, 2));
+  await fs.writeFile(
+    path.join(CARPETA_DOS, "lineas.json"),
+    JSON.stringify({ llaveros: { nombre: "Llaveros", etiqueta: "Llaveros", hashtags: ["#llaveros", "#impresion3d"] }, default: { nombre: "Productos", etiqueta: "" } }, null, 2),
+  );
+  await correrNode("motor/cargar-clave.mjs", ["PLANILLA_ID", "--valor", "PLANILLA_DOS", "--marca", "segunda"]);
+  await correrNode("motor/cargar-clave.mjs", ["BUFFER_YOUTUBE", "--valor", "Canal Dos", "--marca", "segunda"]);
+  await correrNode("motor/cargar-clave.mjs", ["BUFFER_API_KEY", "--marca", "segunda"], { entrada: `${CLAVE_BUFFER_2}\n` });
+  const delMotor = await correrNode("motor/cargar-clave.mjs", ["RENDER_TIMEOUT_MIN", "--valor", "13", "--marca", "segunda"]);
+  estado.segundaPagina = true;
+  const ig = await correrNode("motor/ig-conectar.mjs", ["--marca", "segunda"], { entrada: "EAA_TOKEN_DE_USUARIO_LARGO\n" });
+  const env = await fs.readFile(path.join(CARPETA_DOS, ".env"), "utf8");
+  const principal = await fs.readFile(ENTORNO.VIDEOS_ENV, "utf8");
+  ver(
+    "cargar-clave e ig-conectar con --marca escriben el .env de la marca",
+    /^PLANILLA_ID=PLANILLA_DOS$/m.test(env) && /^BUFFER_API_KEY=/m.test(env) && /^IG_USER_ID=ig2$/m.test(env) && /^IG_TOKEN=EAA_TOKEN_DE_PAGINA_2$/m.test(env) && /^IG_CUENTA=cuenta_dos$/m.test(env),
+    ig.salida,
+  );
+  ver("ig-conectar elige la cuenta de la marca entre las del mismo usuario, sin mostrar el token", ig.codigo === 0 && /@cuenta_dos/.test(ig.salida) && !ig.salida.includes("EAA_TOKEN"), ig.salida);
+  ver(
+    "Lo del motor va al .env principal aunque se pida con --marca",
+    /es del motor/.test(delMotor.salida) && !/RENDER_TIMEOUT_MIN/.test(env) && /^RENDER_TIMEOUT_MIN=13$/m.test(principal),
+    delMotor.salida,
+  );
+  ver("El .env principal no recibe nada de la marca (ni su Instagram, ni su Buffer, ni su planilla)", !/ig2|PLANILLA_DOS|EAA_TOKEN_DE_PAGINA_2|CLAVE_FALSA_DE_BUFFER_DOS/.test(principal));
+  await correrNode("motor/cargar-clave.mjs", ["RENDER_TIMEOUT_MIN", "--borrar"]);
+  const lista = await correrNode("motor/cargar-clave.mjs", ["--lista", "--marca", "segunda"]);
+  ver(
+    "--lista de la marca: sus nombres y qué comparte, sin valores",
+    /✅ IG_TOKEN \(secreta\)/.test(lista.salida) && /De la principal usa: el chat de Telegram/.test(lista.salida) && /aparte: Buffer/.test(lista.salida) && !lista.salida.includes(CLAVE_BUFFER_2) && !lista.salida.includes("EAA_TOKEN"),
+    lista.salida,
+  );
+});
+
+await probar("varias marcas: lo de cada una", async () => {
+  ver("El sistema ve las dos marcas", nombresDeMarcas().join() === "principal,segunda", nombresDeMarcas().join());
+  const dos = conMarca("segunda", () => ({
+    marca: CONFIG.marca, ig: CONFIG.instagram.userId, chat: CONFIG.telegram.chat, gemini: CONFIG.gemini.key, buffer: CONFIG.buffer.clave,
+    planilla: CONFIG.n8n.planillaId, webhook: CONFIG.n8nWebhook, salida: RUTAS.salida, datos: RUTAS.datos, lineas: RUTAS.lineas,
+    minuto: CONFIG.n8n.minuto, clave: CONFIG.clave, puerto: CONFIG.puerto, estilo: CONFIG.estilo, trabajos: RUTAS.trabajos,
+  }));
+  ver(
+    "La marca tiene lo suyo: Instagram, Buffer, planilla, webhook, carpetas, líneas y estilo",
+    dos.marca === "SEGUNDA MARCA" && dos.ig === "ig2" && dos.buffer === CLAVE_BUFFER_2 && dos.planilla === "PLANILLA_DOS" &&
+      dos.webhook === `${BASE}/webhook/videos-redes-respuesta-segunda` && dos.salida === path.join(CARPETA_DOS, "salida") &&
+      dos.datos === path.join(CARPETA_DOS, "datos") && dos.lineas === path.join(CARPETA_DOS, "lineas.json") && dos.estilo === "clasico",
+    JSON.stringify(dos),
+  );
+  ver(
+    "Usa de la principal lo que comparte (chat y Gemini) y lo del motor (clave, puerto y trabajos)",
+    dos.chat === CHAT && dos.gemini === CLAVE_GEMINI && dos.clave === CLAVE_MOTOR && dos.puerto === CONFIG.puerto && dos.trabajos === RUTAS.trabajos && dos.minuto === 30,
+  );
+  ver("La principal sigue con lo suyo", CONFIG.marca === "MARCA DE PRUEBA" && CONFIG.instagram.userId === "ig1" && CONFIG.buffer.clave === CLAVE_BUFFER && CONFIG.n8n.minuto === 0);
+  // Una marca que no comparte nada no tiene chat, ni Gemini, ni Buffer; ninguna hereda el Instagram ni la planilla.
+  await correrNode("motor/marca.mjs", ["nueva", "tercera", "--comparte", "nada"]);
+  const tres = conMarca("tercera", () => ({ tg: telegramConfigurado(), ig: instagramConfigurado(), buffer: bufferConfigurado(), textos: modoTextos(), planilla: CONFIG.n8n.planillaId }));
+  ver("Lo que no comparte queda sin configurar: nunca usa las cuentas de otra marca", !tres.tg && !tres.ig && !tres.buffer && tres.textos === "plantillas" && !tres.planilla, JSON.stringify(tres));
+  // Con el mismo Buffer que otra marca, ninguna red se adivina.
+  await correrNode("motor/marca.mjs", ["nueva", "cuarta", "--comparte", "buffer"]);
+  let error = "";
+  try {
+    await conMarca("cuarta", () => canalesBuffer());
+  } catch (e) {
+    error = e.message;
+  }
+  ver("Con el Buffer de otra marca no adivina el canal: pide su nombre", /otra marca usa la misma cuenta de Buffer/.test(error) && /--marca cuarta/.test(error), error);
+  await fs.rm(path.join(MARCAS, "tercera"), { recursive: true });
+  await fs.rm(path.join(MARCAS, "cuarta"), { recursive: true });
+  ver("Al sacar sus carpetas, quedan las dos de antes", nombresDeMarcas().join() === "principal,segunda");
+});
+
+await probar("varias marcas: planificar y publicar", async () => {
+  const productos = [{ producto: "Llavero A", linea: "llaveros" }, { producto: "Llavero B", linea: "llaveros" }];
+  const enPausa = conMarca("segunda", () => planificar({ productos, calendario: [] }, hoy));
+  ver("La marca nueva arranca en pausa", enPausa.a_generar.length === 0 && /En pausa \(marcas\/segunda\/negocio\.json\)/.test(enPausa.resumen), enPausa.resumen);
+  const archivoNegocio = path.join(CARPETA_DOS, "negocio.json");
+  const n = JSON.parse(await fs.readFile(archivoNegocio, "utf8"));
+  await fs.writeFile(archivoNegocio, JSON.stringify({ ...n, pausado: false }, null, 2));
+  await tocar(archivoNegocio);
+  const plan = conMarca("segunda", () => {
+    refrescarNegocio();
+    return planificar({ productos, calendario: [] }, hoy);
+  });
+  ver("Sin la pausa agenda lo suyo, y la principal sigue igual", plan.a_generar.length === 2 && plan.a_generar.every((x) => x.linea === "llaveros") && !CONFIG.pausado, plan.resumen);
+
+  const salida = conMarca("segunda", () => RUTAS.salida);
+  await fs.mkdir(salida, { recursive: true });
+  const archivo = `${hoy}_llavero-a.mp4`;
+  await fs.copyFile(ARCHIVO_VIDEO, path.join(salida, archivo));
+  const fila = { fecha: hoy, estado: "aprobado", producto: "Llavero A", archivo, caption: "Llavero de prueba #llaveros", p1: "Tu llave a mano" };
+  const mensajes = estado.telegram.length;
+  const pedidosBuffer = estado.buffer.length;
+  const publicados = estado.publicadosEn.length;
+  const r = await conMarca("segunda", () => publicarPendientes({ calendario: [fila] }));
+  const creados = estado.buffer.slice(pedidosBuffer).filter((x) => /createPost/.test(x.query));
+  const textos = estado.telegram.slice(mensajes).map((x) => x.datos.text || "").join("\n");
+  ver("Publica en el Instagram de la marca, con el token de su página", r.filas[0]?.estado === "publicado" && estado.publicadosEn.slice(publicados).join() === "ig2", JSON.stringify(r));
+  ver(
+    "TikTok y YouTube van por el Buffer de la marca, a sus canales",
+    creados.length === 2 && creados.every((x) => x.auth === `Bearer ${CLAVE_BUFFER_2}`) && creados.map((x) => x.variables.input.channelId).sort().join() === "ch-tt2,ch-yt2",
+  );
+  ver("Los avisos de Telegram dicen de qué marca son", /^\[SEGUNDA MARCA\] ✅ Publicado en Instagram: Llavero A/m.test(textos), textos);
+  const pendientes = JSON.parse(await fs.readFile(path.join(CARPETA_DOS, "datos", "buffer-pendientes.json"), "utf8"));
+  ver("Lo mandado a Buffer queda en datos/ de la marca", pendientes.length === 2 && pendientes.every((x) => x.producto === "Llavero A"));
+  const antes = estado.telegram.length;
+  await conMarca("segunda", () => revisarRedes());
+  const avisos = estado.telegram.slice(antes).map((x) => x.datos.text || "").join("\n");
+  ver("Avisa cuando sale en cada red, con la marca", /\[SEGUNDA MARCA\] ✅ Salió en TikTok: Llavero A/.test(avisos) && /\[SEGUNDA MARCA\] ✅ Salió en YouTube/.test(avisos), avisos);
+});
+
+await probar("varias marcas: botones de Telegram", async () => {
+  const fecha = sumarDias(hoy, 4);
+  const antes = estado.telegram.length;
+  await conMarca("segunda", () => enviarRevision({ fecha, producto: "Llavero A", ruta: ARCHIVO_VIDEO, caption: "Texto del posteo" }));
+  // El servidor falso guarda el formulario como latin1 (lleva el video): el texto se vuelve a leer como UTF-8.
+  const video = Buffer.from(estado.telegram.slice(antes).find((x) => x.metodo === "sendVideo")?.datos?.multipart || "", "latin1").toString("utf8");
+  ver("El video dice de qué marca es y sus botones llevan la marca", video.includes("🎬 SEGUNDA MARCA ·") && video.includes(`ok|${fecha}|segunda`) && video.includes(`re|${fecha}|segunda`), video.slice(0, 600));
+  const chat = { chat: { id: Number(CHAT) } };
+  const n8nAntes = estado.n8n.length;
+  estado.updates.push(
+    { update_id: 101, callback_query: { id: "m1", data: `ok|${fecha}|segunda`, message: { ...chat, message_id: 7 } } },
+    { update_id: 102, callback_query: { id: "m2", data: `ok|${fecha}`, message: { ...chat, message_id: 8 } } },
+    { update_id: 103, callback_query: { id: "m3", data: `ok|${fecha}|nadie`, message: { ...chat, message_id: 9 } } },
+  );
+  iniciarEscucha().catch(() => {});
+  const contestado = (id) => estado.telegram.some((x) => x.metodo === "answerCallbackQuery" && x.datos.callback_query_id === id);
+  for (let i = 0; i < 50 && !contestado("m3"); i++) await esperar(100);
+  detenerEscucha();
+  await esperar(300);
+  const nuevos = estado.n8n.slice(n8nAntes);
+  ver(
+    "Cada botón va al flujo de n8n de su marca",
+    nuevos.length === 2 &&
+      nuevos.some((x) => x.ruta === "/webhook/videos-redes-respuesta-segunda" && x.datos.fecha === fecha && x.datos.estado === "aprobado") &&
+      nuevos.some((x) => x.ruta === "/webhook/videos-redes-respuesta" && x.datos.fecha === fecha),
+    JSON.stringify(nuevos),
+  );
+  const respuesta = estado.telegram.find((x) => x.metodo === "answerCallbackQuery" && x.datos.callback_query_id === "m3");
+  ver("El botón de una marca que ya no existe no cambia nada", /ya no existe/.test(respuesta?.datos?.text || "") && !nuevos.some((x) => /nadie/.test(x.ruta)));
+  // n8n caído: la respuesta queda en la cola con su marca y después va al flujo de esa marca.
+  estado.n8nFalla = true;
+  const otraFecha = sumarDias(hoy, 5);
+  estado.updates.push({ update_id: 104, callback_query: { id: "m4", data: `re|${otraFecha}|segunda`, message: { ...chat, message_id: 10 } } });
+  iniciarEscucha().catch(() => {});
+  for (let i = 0; i < 50 && !contestado("m4"); i++) await esperar(100);
+  await esperar(300);
+  detenerEscucha();
+  await esperar(300);
+  estado.n8nFalla = false;
+  await reintentarPendientes();
+  const ultimo = estado.n8n.at(-1);
+  ver("Si n8n no estaba, la respuesta se reenvía después al flujo de la marca", ultimo?.ruta === "/webhook/videos-redes-respuesta-segunda" && ultimo?.datos.estado === "rehacer" && ultimo?.datos.fecha === otraFecha, JSON.stringify(ultimo));
+});
+
+await probar("varias marcas: un flujo de n8n por marca", async () => {
+  const destinoPrincipal = path.join(TMP, "flujo-principal.json");
+  const destino = path.join(TMP, "flujo-segunda.json");
+  await correrNode("motor/armar-n8n.mjs", [], { env: { VIDEOS_FLUJO: destinoPrincipal } });
+  const r = await correrNode("motor/armar-n8n.mjs", ["--marca", "segunda"], { env: { VIDEOS_FLUJO: destino } });
+  const principal = JSON.parse(await fs.readFile(destinoPrincipal, "utf8"));
+  const flujo = JSON.parse(await fs.readFile(destino, "utf8"));
+  const motores = flujo.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest");
+  const webhook = flujo.nodes.find((x) => x.type === "n8n-nodes-base.webhook");
+  const webhookPrincipal = principal.nodes.find((x) => x.type === "n8n-nodes-base.webhook");
+  const relojes = flujo.nodes.filter((x) => x.type === "n8n-nodes-base.scheduleTrigger").map((x) => x.parameters.rule.interval[0].expression);
+  const planilla = flujo.nodes.filter((x) => x.type === "n8n-nodes-base.googleSheets").every((x) => x.parameters.documentId.value === "PLANILLA_DOS");
+  ver("El flujo de la marca: su nombre, su planilla y su webhook", r.codigo === 0 && flujo.name === "Videos diarios SEGUNDA MARCA" && planilla && webhook.parameters.path === "videos-redes-respuesta-segunda", r.salida);
+  ver(
+    "Cada pedido al motor lleva x-motor-marca (y los del flujo principal no)",
+    motores.length === 4 &&
+      motores.every((x) => x.parameters.headerParameters.parameters.some((h) => h.name === "x-motor-marca" && h.value === "segunda")) &&
+      principal.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest").every((x) => !x.parameters.headerParameters.parameters.some((h) => h.name === "x-motor-marca")),
+  );
+  ver("Corre a los 30 min de cada hora (los lunes, a las 10:30)", relojes.includes("30 8-21 * * *") && relojes.includes("30 10 * * 1"), relojes.join(" | "));
+  ver("Sus IDs no se pisan con los del flujo principal", webhook.webhookId !== webhookPrincipal.webhookId && !flujo.nodes.some((x) => principal.nodes.some((y) => y.id === x.id)));
+  const env = { VIDEOS_FLUJO: destino, N8N_API_KEY: "CLAVE_N8N_DE_PRUEBA" };
+  const antes = estado.flujos.length;
+  await correrNode("motor/armar-n8n.mjs", ["--importar", "--marca", "segunda"], { env });
+  await correrNode("motor/armar-n8n.mjs", ["--importar", "--marca", "segunda"], { env });
+  ver("--importar sube el flujo de la marca aparte, y la segunda vez lo actualiza", estado.flujos.length === antes + 1 && estado.flujos.at(-1).name === "Videos diarios SEGUNDA MARCA");
+  await correrNode("motor/cargar-clave.mjs", ["PLANILLA_ID", "--valor", "PLANILLA_DE_PRUEBA", "--marca", "segunda"]);
+  const misma = await correrNode("motor/armar-n8n.mjs", ["--marca", "segunda"], { env: { VIDEOS_FLUJO: path.join(TMP, "flujo-no.json") } });
+  await correrNode("motor/cargar-clave.mjs", ["PLANILLA_ID", "--valor", "PLANILLA_DOS", "--marca", "segunda"]);
+  ver("Con la misma planilla que otra marca no arma el flujo", misma.codigo === 1 && /misma planilla/.test(misma.salida) && !existsSync(path.join(TMP, "flujo-no.json")), misma.salida);
+});
+
+await probar("varias marcas: el motor, el chequeo y la lista", async () => {
+  const puerto = 20000 + Math.floor(Math.random() * 20000);
+  const otroMotor = spawn(process.execPath, [path.join(RAIZ, "motor/servidor.mjs")], { cwd: RAIZ, env: { ...process.env, MOTOR_PUERTO: String(puerto) }, stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  otroMotor.stdout.on("data", (d) => (log += d));
+  otroMotor.stderr.on("data", (d) => (log += d));
+  try {
+    for (let i = 0; i < 50 && !log.includes("escuchando"); i++) await esperar(100);
+    const encabezados = (marca) => ({ "x-motor-clave": CLAVE_MOTOR, ...(marca ? { "x-motor-marca": marca } : {}) });
+    const base = `http://127.0.0.1:${puerto}`;
+    const dos = await fetch(`${base}/estado`, { headers: encabezados("segunda") }).then((x) => x.json());
+    const uno = await fetch(`${base}/estado`, { headers: encabezados() }).then((x) => x.json());
+    const nadie = await fetch(`${base}/estado`, { headers: encabezados("nadie") });
+    ver(
+      "/estado con x-motor-marca contesta por esa marca (sin el encabezado, por la principal)",
+      dos.marca === "SEGUNDA MARCA" && dos.marca_id === "segunda" && dos.marcas?.join() === "principal,segunda" && uno.marca === "MARCA DE PRUEBA" && nadie.status === 404,
+      JSON.stringify({ dos, uno }),
+    );
+    const plan = await fetch(`${base}/planificar`, {
+      method: "POST",
+      headers: { ...encabezados("segunda"), "content-type": "application/json" },
+      body: JSON.stringify({ productos: [{ producto: "Llavero A", linea: "llaveros" }], calendario: [] }),
+    }).then((x) => x.json());
+    ver("Planifica con los datos de la marca del encabezado", plan.a_generar?.length > 0 && plan.a_generar.every((x) => x.linea === "llaveros"), JSON.stringify(plan));
+    ver("El registro dice qué marcas hay y marca las líneas de cada una", /Marcas: principal \(MARCA DE PRUEBA\), segunda \(SEGUNDA MARCA\)/.test(log) && /\] \[segunda\] Telegram: sí · Estilo: clasico/.test(log), log);
+    const chequeo = await correrNode("motor/chequeo.mjs", [], { env: { MOTOR_PUERTO: String(puerto) } });
+    const lineasOk = [
+      "Instagram conectado: @cuenta_prueba", "Instagram conectado: @cuenta_dos", "TikTok por Buffer: cuenta_tiktok", "TikTok por Buffer: cuenta_tiktok_dos",
+      "YouTube Shorts por Buffer: Canal Dos", "De la principal usa: el chat de Telegram", "Cada marca tiene su planilla",
+    ];
+    const faltan = lineasOk.filter((l) => !chequeo.salida.includes(`✅ ${l}`));
+    ver("npm run chequeo revisa lo común y después cada marca", chequeo.salida.includes("── Marca segunda: SEGUNDA MARCA ──") && faltan.length === 0, `faltan: ${faltan.join(" | ")}\n${chequeo.salida}`);
+    const solo = await correrNode("motor/chequeo.mjs", ["--marca", "segunda"], { env: { MOTOR_PUERTO: String(puerto) } });
+    ver("chequeo --marca: lo común y solo esa marca", solo.salida.includes("✅ Instagram conectado: @cuenta_dos") && !solo.salida.includes("@cuenta_prueba"), solo.salida);
+    const lista = await correrNode("motor/marca.mjs", ["--lista"]);
+    ver("npm run marca -- --lista muestra cada marca, sin claves", /segunda: SEGUNDA MARCA/.test(lista.salida) && /Buffer propio/.test(lista.salida) && /comparte: telegram, gemini, google, voz/.test(lista.salida) && !lista.salida.includes(CLAVE_BUFFER_2), lista.salida);
+  } finally {
+    otroMotor.kill("SIGTERM");
+  }
+});
+
+await probar("varias marcas: el panel", async () => {
+  // Los flujos de n8n de las dos marcas ya están armados (en la carpeta temporal).
+  const carpetaN8n = path.join(TMP, "n8n");
+  await fs.mkdir(carpetaN8n, { recursive: true });
+  await fs.copyFile(path.join(TMP, "flujo-principal.json"), path.join(carpetaN8n, "flujo.json"));
+  await fs.copyFile(path.join(TMP, "flujo-segunda.json"), path.join(carpetaN8n, "flujo-segunda.json"));
+  const env = { VIDEOS_N8N: carpetaN8n };
+  const destino = path.join(TMP, "panel.html");
+  const r = await correrNode("motor/panel.mjs", ["--salida", destino], { env });
+  const html = await fs.readFile(destino, "utf8");
+  const datos = JSON.parse((await correrNode("motor/panel.mjs", ["--json"], { env })).salida);
+  ver(
+    "npm run panel arma panel.html con las dos marcas y sus cuentas",
+    r.codigo === 0 && html.startsWith("<!DOCTYPE html>") && html.includes("MARCA DE PRUEBA") && html.includes("SEGUNDA MARCA") && html.includes("@cuenta_dos") && html.includes("Buffer: Canal Dos"),
+    r.salida,
+  );
+  ver("Con todo conectado, el título dice que las dos publican solas", html.includes("Las 2 marcas publican solas") && datos.marcas.every((m) => !m.faltan.length), JSON.stringify(datos.marcas.map((m) => m.faltan)));
+  const todo = html + JSON.stringify(datos);
+  ver("No lleva claves, tokens ni el número del chat", ![CLAVE_BUFFER, CLAVE_BUFFER_2, CLAVE_GEMINI, CLAVE_MOTOR, TOKEN_TG, "EAA_TOKEN", CHAT].some((x) => todo.includes(x)));
+  ver("Dice qué comparte la marca y enlaza su planilla", datos.marcas[1].comparte.join() === "telegram,gemini,google,voz" && html.includes("https://docs.google.com/spreadsheets/d/PLANILLA_DOS/edit"));
+  ver("Archivo: los botones copian el pedido · claude: se lo mandan a Claude", /const enClaude = false/.test(html) && /data-pedido="Desde el panel de marcas: revisá la marca «SEGUNDA MARCA» \(segunda\)/.test(html));
+  const claude = path.join(TMP, "panel-claude.html");
+  await correrNode("motor/panel.mjs", ["--modo", "claude", "--salida", claude], { env });
+  ver("La página para el costado usa los comentarios de claude.ai", /const enClaude = true/.test(await fs.readFile(claude, "utf8")));
+  // Una marca recién creada: en pausa, con lo que le falta; y un nombre con HTML no se vuelve código.
+  await correrNode("motor/marca.mjs", ["nueva", "rara", "--comparte", "nada", "--nombre", "<img src=x onerror=alert(1)>"]);
+  await correrNode("motor/panel.mjs", ["--salida", destino], { env });
+  const conRara = await fs.readFile(destino, "utf8");
+  const rara = JSON.parse((await correrNode("motor/panel.mjs", ["--json"], { env })).salida).marcas.find((m) => m.id === "rara");
+  ver("Escapa los nombres: un nombre con HTML no se vuelve código", !conRara.includes("<img src=x") && conRara.includes("&lt;img src=x onerror=alert(1)&gt;"));
+  ver(
+    "La marca nueva sale en pausa y con lo que le falta, cada cosa con su pedido",
+    rara.pausado && rara.faltan.length >= 4 && rara.faltan.every((f) => f.pedido.startsWith("Desde el panel de marcas:")) && /En pausa/.test(conRara) && /le faltan \d+ cosas/.test(conRara),
+    JSON.stringify(rara.faltan),
+  );
+  await fs.rm(path.join(MARCAS, "rara"), { recursive: true });
+});
+
+estado.segundaPagina = false;
+await fs.rm(MARCAS, { recursive: true, force: true });
+
 // ---------- 12. Voz en off ----------
 // Las partes del motor sin modelo, y el comando de voz con el motor "simulada" (un murmullo con forma de voz),
 // si hay un Python con numpy y num2words (el de voz/.venv, el de VOZ_PYTHON_PRUEBAS o python3).
@@ -815,6 +1166,33 @@ if (conRender) {
       if (fila.archivo) console.log(`   video: ${ruta}`);
     });
   }
+
+  await probar("render de dos marcas a la vez", async () => {
+    // Otra marca, con su estilo y sus colores, pide un video para el mismo día que la principal: los dos salen, uno
+    // detrás del otro, cada uno en su carpeta, y el de la otra marca llega a Telegram con su nombre y sus botones.
+    await escribirNegocio({ estilo: "cajas" });
+    refrescarNegocio();
+    await correrNode("motor/marca.mjs", ["nueva", "otra", "--comparte", "todo", "--nombre", "OTRA MARCA"]);
+    const archivo = path.join(MARCAS, "otra", "negocio.json");
+    const n = JSON.parse(await fs.readFile(archivo, "utf8"));
+    await fs.writeFile(archivo, JSON.stringify({ ...n, web: "https://otra-marca.com.ar", que_vende: "remeras estampadas", estilo: "clasico", colores: { principal: "#22C55E", oscuro: "#052E16" }, pausado: false }, null, 2));
+    const fecha = sumarDias(hoy, 25);
+    const pedido = { fecha, linea: "tazas", producto: "Taza de cerámica 350 ml x6 unid", link: `${BASE}/producto/woo`, prueba: true };
+    const antes = estado.telegram.filter((x) => x.metodo === "sendVideo").length;
+    const inicio = Date.now();
+    const [uno, otra] = await Promise.all([generar(pedido), conMarca("otra", () => generar({ ...pedido, producto: "Remera de algodón", link: `${BASE}/producto/ld` }))]);
+    const segundos = Math.round((Date.now() - inicio) / 1000);
+    const rutaUno = path.join(RUTAS.salida, uno.archivo || "x");
+    const rutaOtra = path.join(conMarca("otra", () => RUTAS.salida), otra.archivo || "x");
+    const videos = estado.telegram.filter((x) => x.metodo === "sendVideo").slice(antes).map((x) => Buffer.from(x.datos.multipart || "", "latin1").toString("utf8"));
+    ver(
+      `Dos marcas, el mismo día: salen los dos videos, cada uno en la carpeta de su marca (${segundos} s)`,
+      uno.estado === "esperando_ok" && otra.estado === "esperando_ok" && existsSync(rutaUno) && existsSync(rutaOtra) && rutaOtra.includes(`${path.sep}marcas${path.sep}otra${path.sep}`),
+      JSON.stringify({ uno: uno.nota, otra: otra.nota }),
+    );
+    ver("El de la otra marca llega con su nombre y sus botones", videos.length === 2 && videos.some((v) => v.includes("🎬 OTRA MARCA ·") && v.includes(`pk|${fecha}|otra`)), videos.map((v) => v.slice(0, 300)).join(" || "));
+    await fs.rm(path.join(MARCAS, "otra"), { recursive: true, force: true });
+  });
 }
 
 if (conRender && pythonVoz) {

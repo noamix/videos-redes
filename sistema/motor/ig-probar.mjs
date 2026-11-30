@@ -5,7 +5,7 @@
 //   npm run ig-probar -- --ia             → además prueba la marca "Información de IA" (videos con voz)
 import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { RUTAS } from "./config.mjs";
+import { RUTAS, sufijoMarca } from "./config.mjs";
 import { caminoInstagram, instagramConfigurado, probarSubida } from "./instagram.mjs";
 
 function videoMasNuevo() {
@@ -18,7 +18,7 @@ function videoMasNuevo() {
 }
 
 if (!instagramConfigurado()) {
-  console.log("❌ Instagram no está configurado en el .env: conectalo con npm run ig-conectar");
+  console.log(`❌ Instagram no está configurado en el .env: conectalo con npm run ig-conectar${sufijoMarca() ? ` --${sufijoMarca()}` : ""}`);
   process.exit(1);
 }
 const args = process.argv.slice(2);

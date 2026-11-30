@@ -125,6 +125,16 @@ def es_raiz(ruta: str) -> bool:
     return bool(re.search(SISTEMA + r"[\\/]?$", ruta.strip().strip("\"'"), re.I))
 
 
+def con_claves_adentro(ruta: str, cwd: str = "") -> bool:
+    """La carpeta del sistema, marcas/ o la carpeta de una marca: adentro hay un .env con claves.
+    Una ruta relativa se completa con la carpeta actual."""
+    r = ruta.strip().strip("\"'")
+    if cwd and not re.search(r"^(/|~|[A-Za-z]:\\|\$HOME)", r):
+        r = cwd.rstrip("/\\") + "/" + (r if r not in {".", "./"} else "")
+    r = re.sub(r"[\\/]+\.?[\\/]*$", "", r) or r
+    return es_raiz(r) or bool(re.search(SISTEMA + r"[\\/]marcas([\\/][^\\/]+)?$", r, re.I))
+
+
 def _textos(valor) -> list[str]:
     if isinstance(valor, str):
         return [valor]
@@ -267,10 +277,11 @@ def excluye_env(args: list[str]) -> bool:
 
 
 def apunta_a_la_raiz(args: list[str], cwd: str) -> bool:
+    """¿Busca en una carpeta con un .env adentro? La del sistema, marcas/ o la de una marca."""
     rutas = [a for a in args if not a.startswith("-")]
-    if any(es_raiz(a) for a in rutas):
+    if any(es_raiz(a) or con_claves_adentro(a, cwd if del_sistema(cwd) else "") for a in rutas):
         return True
-    en_raiz = es_raiz(cwd)
+    en_raiz = con_claves_adentro(cwd)
     if en_raiz and any(a in {".", "./", "*", "./*"} for a in rutas):
         return True
     # grep -r PATRÓN sin ruta busca en la carpeta actual.
@@ -442,7 +453,7 @@ def pre_read(datos: dict) -> None:
         return
     if es_env_secreto(base):
         bloquear(AVISO_CLAVES)
-    if es_raiz(base) and not entrada.get("type"):
+    if (es_raiz(base) or con_claves_adentro(base, cwd)) and not entrada.get("type"):
         patron = entrada.get("glob")
         if not patron or fnmatch.fnmatch(".env", str(patron).split("/")[-1]):
             bloquear(AVISO_GREP)

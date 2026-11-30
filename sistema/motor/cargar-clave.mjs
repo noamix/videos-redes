@@ -5,16 +5,20 @@
 //   npm run cargar-clave -- NOMBRE --ver              → muestra un valor que NO es secreto
 //   npm run cargar-clave -- NOMBRE --borrar           → lo saca del .env (por ejemplo, una clave temporal ya revocada)
 //   npm run cargar-clave -- --lista                   → qué nombres tienen valor (sin mostrar los valores)
+//   agregá --marca <nombre> para el .env de otra marca (marcas/<nombre>/.env)
 // Después de cambiar el .env: reiniciar el motor (systemctl --user restart videos-redes).
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { CONFIG, RAIZ } from "./config.mjs";
+import { CLAVES_DE_MARCA, COMPARTIBLES, CONFIG, DEL_MOTOR, PRINCIPAL, RAIZ, marcaEnCurso, obtenerMarca } from "./config.mjs";
 import { actualizarEnv, esSecreto, leerValores, nombresDeEjemplo, pedirOculto } from "./env.mjs";
 
-const archivo = CONFIG.archivoEnv;
+const marca = marcaEnCurso();
 const args = process.argv.slice(2);
 const opcion = (n) => args.includes(n);
 const nombre = args.find((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--valor");
+// Lo del motor (puerto, su clave, el bot, la voz…) es uno solo: va siempre en el .env principal.
+const delMotor = marca !== PRINCIPAL && nombre && DEL_MOTOR.has(nombre);
+const archivo = delMotor ? obtenerMarca(PRINCIPAL).config.archivoEnv : CONFIG.archivoEnv;
 
 function salir(texto, codigo = 1) {
   console.log(texto);
@@ -23,19 +27,28 @@ function salir(texto, codigo = 1) {
 
 if (opcion("--lista")) {
   const valores = leerValores(archivo);
-  const ejemplo = nombresDeEjemplo(path.join(RAIZ, ".env.example"));
+  const ejemplo = marca === PRINCIPAL ? nombresDeEjemplo(path.join(RAIZ, ".env.example")) : CLAVES_DE_MARCA;
   const todos = [...new Set([...ejemplo, ...Object.keys(valores)])];
   console.log(`Claves y ajustes en ${archivo} (no se muestran los valores):`);
   for (const n of todos) {
     const tiene = String(valores[n] ?? "").trim() !== "";
     console.log(`${tiene ? "✅" : "⚪"} ${n}${esSecreto(n) ? " (secreta)" : ""}`);
   }
+  if (marca !== PRINCIPAL) {
+    const usa = CONFIG.comparte.map((s) => COMPARTIBLES[s].nombre);
+    const aparte = Object.keys(COMPARTIBLES).filter((s) => !CONFIG.comparte.includes(s)).map((s) => COMPARTIBLES[s].nombre);
+    console.log(`\nDe la principal usa: ${usa.join(", ") || "nada"} · aparte: ${aparte.join(", ") || "nada"} (COMPARTE)`);
+    console.log("Lo que no está acá y es del motor (puerto, su clave, el bot de Telegram, la voz) sale del .env principal.");
+  }
   process.exit(0);
 }
 
 if (!nombre || !/^[A-Z][A-Z0-9_]*$/.test(nombre)) {
-  salir('Uso: npm run cargar-clave -- NOMBRE   (por ejemplo: npm run cargar-clave -- GEMINI_API_KEY)\nOtras opciones: --generar, --valor "…", --ver, --borrar, --lista');
+  salir(
+    'Uso: npm run cargar-clave -- NOMBRE   (por ejemplo: npm run cargar-clave -- GEMINI_API_KEY)\nOtras opciones: --generar, --valor "…", --ver, --borrar, --lista y --marca <nombre>',
+  );
 }
+if (delMotor) console.log(`ℹ️ ${nombre} es del motor (uno solo para todas las marcas): va en el .env principal, no en el de ${marca}.`);
 
 if (opcion("--borrar")) {
   actualizarEnv(archivo, {}, [nombre]);
@@ -53,12 +66,12 @@ if (opcion("--generar")) {
   valor = randomBytes(32).toString("hex");
 } else if (opcion("--valor")) {
   if (esSecreto(nombre)) {
-    salir(`${nombre} es secreta: no se carga con --valor (quedaría a la vista). Corré: npm run cargar-clave -- ${nombre}`);
+    salir(`${nombre} es secreta: no se carga con --valor (quedaría a la vista). Corré: npm run cargar-clave -- ${nombre}${marca === PRINCIPAL ? "" : ` --marca ${marca}`}`);
   }
   valor = String(args[args.indexOf("--valor") + 1] ?? "").trim();
   if (!valor) salir('Falta el valor: npm run cargar-clave -- NOMBRE --valor "texto"');
 } else {
-  valor = await pedirOculto(`Pegá el valor de ${nombre} (no se va a ver) y apretá Enter: `);
+  valor = await pedirOculto(`Pegá el valor de ${nombre}${marca === PRINCIPAL || delMotor ? "" : ` (marca ${marca})`} (no se va a ver) y apretá Enter: `);
 }
 if (!valor) salir("No recibí ningún valor: no cambié nada.");
 if (/[\r\n]/.test(valor)) salir("El valor tiene saltos de línea: no lo guardé.");

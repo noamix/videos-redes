@@ -46,6 +46,20 @@ En el plugin videos-redes, el motor ya programado está en `sistema/` (raíz del
   - El control de reglas va en el código: voseo, sin precios salvo los productos marcados, sin teléfonos, sin "!" en pantalla, largos máximos.
 - **Revisión:** bot de Telegram. El motor escucha los botones y avisa a un webhook de n8n, que cambia el estado.
 
+## Varias marcas en un mismo sistema
+- **Cómo es:** un motor, un bot de Telegram, un n8n y una voz para todas. La marca principal es la carpeta del sistema; cada otra marca va en `marcas/<nombre>/` (su `negocio.json`, su `.env` con lo suyo, sus líneas, sus frases sin IA, su música y sus fotos) y tiene su flujo de n8n (`n8n/flujo-<nombre>.json`), que en cada pedido al motor manda `x-motor-marca`. Los videos se arman de a uno aunque sean de marcas distintas, así la voz no se pisa.
+- **Qué es de quién:**
+  - de cada marca, nunca se hereda: Instagram (`IG_*`), canales de Buffer (`BUFFER_TIKTOK`, `BUFFER_YOUTUBE`), planilla, webhook de n8n, `N8N_MINUTO` y WordPress. Así una marca sin configurar nunca publica en las cuentas de otra;
+  - del motor, siempre los de la principal: puerto, clave del motor, bot de Telegram, la parte de la voz que es de la compu (comando, memoria, horario, cerrar el navegador) y el render;
+  - lo demás lo elige el dueño al crear la marca (`COMPARTE`): Buffer, el chat de Telegram, la credencial de Google, Gemini y la voz. Lo que no comparte no se hereda.
+- **Trampas:**
+  - Buffer gratis: 3 canales por cuenta. Si dos marcas comparten la cuenta, ningún canal se adivina: cada marca carga los suyos por nombre (la principal también).
+  - Mismo usuario de Facebook para varias marcas: al generar el token, todas las páginas marcadas. Si se desmarca una, esa marca pierde Instagram.
+  - Cada flujo corre en su minuto de la hora (`N8N_MINUTO`: 0 la principal, 30 las otras). n8n le espera 30 min a cada video: con 3 marcas o más con voz, repartir los minutos o bajar `max_por_corrida`.
+  - Dos sistemas aparte en la misma PC no pueden escuchar el mismo bot de Telegram (uno le saca los mensajes al otro): bot nuevo, otro puerto y otro minuto.
+  - La planilla de cada marca tiene que estar al alcance de la credencial de Google de n8n (en esa cuenta o compartida como editor).
+- **Panel:** `npm run panel` arma una página con cada marca, sus cuentas y lo que le falta (skill `panel`).
+
 ## Orden para armarlo
 1. Planilla y catálogo.
 2. Bot de Telegram con @BotFather. Va el token al `.env` y el ID del chat se saca con un comando `/id` del bot.
@@ -94,7 +108,7 @@ En el plugin videos-redes, el motor ya programado está en `sistema/` (raíz del
   - 3 canales y 10 posteos en cola por canal;
   - 1 clave de API (publish.buffer.com/settings/api);
   - GraphQL en `https://api.buffer.com` con `Authorization: Bearer`;
-  - límites: 150 pedidos cada 15 min, 600 por día y 1.000 por canal cada 30 días.
+  - límites: 150 pedidos cada 15 min, 600 por día y 1.000 por canal cada 30 días (hasta 3.000 por cuenta). El motor usa unos pocos por video.
 - **Video:** Buffer no recibe archivos, solo una URL pública. Pasale el `media_url` del Reel que acaba de salir en Instagram: anda. De respaldo, subilo a WordPress y borralo cuando la red lo publique.
 - **Crear el posteo** (`createPost`):
   - `channelId`, `text`, `schedulingType: automatic`, `mode: shareNow` y `assets: [{ video: { url } }]`;

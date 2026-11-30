@@ -1,6 +1,6 @@
 ---
 name: armar
-description: Arma paso a paso el sistema gratis de videos diarios para las redes de un negocio (un video corto de producto por día, aprobado por Telegram y publicado solo en Instagram, TikTok y YouTube Shorts), o sigue el armado donde quedó. Instala el motor que trae el plugin, pregunta los datos del negocio, conecta las cuentas y prueba sin publicar. Se usa cuando el usuario dice "quiero armar el sistema de videos", "automatizar los videos de mis redes", "empezar", "seguí con el armado", "instalá el sistema de videos" o después de instalar el plugin.
+description: Arma paso a paso el sistema gratis de videos diarios para las redes de un negocio (un video corto de producto por día, aprobado por Telegram y publicado solo en Instagram, TikTok y YouTube Shorts), o sigue el armado donde quedó; también suma otra marca al mismo sistema, preguntando qué cuentas usa aparte y cuáles comparte. Instala el motor que trae el plugin, pregunta los datos del negocio, conecta las cuentas y prueba sin publicar. Se usa cuando el usuario dice "quiero armar el sistema de videos", "automatizar los videos de mis redes", "empezar", "seguí con el armado", "instalá el sistema de videos", "sumá otra marca", "quiero manejar varias cuentas" o después de instalar el plugin.
 ---
 
 # /armar: armado guiado del sistema de videos
@@ -48,6 +48,8 @@ Pedir en un solo mensaje lo que falte; lo que el usuario ya dijo no se pregunta:
 El sistema operativo y la zona horaria se averiguan en la PC y se confirman en una línea. Todo va a `config/negocio.json` (paso 1; formato en `references/en-la-pc.md`).
 
 Revisar también las cuentas de `RECURSOS.md` ("Cuentas que conviene tener listas"): Instagram profesional vinculado a una página de Facebook donde el dueño tenga rol, y la cuenta de Google **dueña** del canal de YouTube. Lo que falte, avisarlo ya: tiene que estar resuelto antes de los pasos 5 y 6.
+
+**Si el dueño ya tiene otra marca andando** (en este sistema, en otro sistema de videos o en otra PC), preguntar por cada servicio si **reusa la cuenta que ya tiene o usa una aparte**, con lo que implica cada opción (la lista está en "Sumar otra marca", abajo). Si es en este mismo sistema, seguir "Sumar otra marca" en vez de los pasos de abajo. Si hay **otro motor de videos en la misma PC** (otro sistema aparte), no pueden escuchar el mismo bot de Telegram: hace falta un bot nuevo, otro puerto (`MOTOR_PUERTO`) y que n8n corra en otro minuto de la hora (`N8N_MINUTO`, por ejemplo 30), para que las dos voces en off no se arranquen a la vez.
 
 ## 3. Plan
 
@@ -117,3 +119,25 @@ Ofrecerla al final, cuando el resto anda: el video dice con su voz lo mismo que 
 7. Si el horario quedó de madrugada, la PC tiene que quedar prendida de noche. Si falta memoria a esa hora, ofrecerle `VOZ_CERRAR_CHROME` (`npm run cargar-clave -- VOZ_CERRAR_CHROME --valor si`): solo con su OK, después de mostrarle `npm run chrome-probar`.
 8. `systemctl --user restart videos-redes`, `npm run chequeo` (línea "Voz en off"), `npm run n8n -- --importar` (o reimportarlo a mano) para que n8n también corra en el horario de la voz, y `npm run prueba` para que vea un video con voz.
 9. Contarle que el video y el posteo dicen "Voz generada con IA" y que se publica con la marca de IA de cada red: Instagram y TikTok piden declarar las voces realistas hechas con IA (YouTube no, si es la propia voz clonada). No se saca sin preguntarle.
+
+## Sumar otra marca (varias cuentas en el mismo sistema)
+
+Para manejar otra marca (otro negocio, otra tienda, otras cuentas) con el mismo sistema. Un motor, un bot de Telegram, un n8n y una voz para todas; cada marca con su catálogo, su estilo, su planilla, su flujo de n8n y sus cuentas de Instagram, TikTok y YouTube. Los videos se arman de a uno, aunque sean de marcas distintas.
+
+1. **Preguntar qué usa de la marca principal y qué va aparte**, en un solo mensaje y con opciones (con AskUserQuestion si está). No asumir: la respuesta decide qué se configura.
+   - **Buffer:** ¿la misma cuenta o una aparte? Contar los canales: el plan gratis tiene 3 por cuenta, y cada marca con TikTok y YouTube ocupa 2. Si no entran, la opción gratis es una cuenta de Buffer aparte, con el correo de la marca. Compartida: en las dos marcas los canales se eligen por nombre (`BUFFER_TIKTOK` y `BUFFER_YOUTUBE`), porque con dos marcas no se adivina.
+   - **Telegram:** ¿los videos llegan al mismo chat? Otro chat sirve si los aprueba otra persona. El bot es uno solo.
+   - **Google:** ¿la misma credencial de n8n? La planilla de la marca tiene que estar en esa cuenta de Google o compartida con ella como editor.
+   - **Gemini:** ¿la misma clave? El cupo gratis se reparte entre las marcas, y alcanza para varias.
+   - **Voz en off:** ¿la misma voz? Si no, otra voz grabada (con permiso de esa persona) o sin voz.
+   - **Las cuentas de las redes:** lo normal es que cada marca tenga las suyas. Si quiere que dos marcas publiquen en el mismo perfil, se puede (se conecta la misma cuenta), y el chequeo lo avisa.
+   - **Facebook:** lo normal es el mismo usuario, administrador de las dos páginas, y la misma app de Meta. Al generar el token hay que dejar marcadas todas las páginas: si desmarca la de una marca, esa marca deja de publicar en Instagram.
+2. `npm run marca -- nueva <nombre> --comparte <lo que comparte> --nombre "<Nombre de la marca>"`. `<lo que comparte>`: `todo`, `nada` o una lista de `buffer,telegram,google,gemini,voz`. Sin `--comparte` (y sin terminal), el comando no la crea: pide la respuesta. Crea `marcas/<nombre>/` en pausa, con su `negocio.json`, su `lineas.json`, sus frases sin IA y un `.env` (600) que dice qué comparte.
+3. Seguir los pasos que imprime el comando, con `--marca <nombre>` en cada uno (`npm run chequeo -- --marca <nombre>`: el `--` va siempre antes):
+   - sus datos (sección 2 de arriba) en `marcas/<nombre>/negocio.json`, sus líneas en `marcas/<nombre>/lineas.json` y, si quiere, sus frases, su música (`marcas/<nombre>/musica/`) y su logo;
+   - su planilla (paso 2) y `PLANILLA_ID` con `--marca`;
+   - Instagram (paso 5) y Buffer (paso 6) con `--marca`; las claves de la marca las carga el dueño con `npm run cargar-clave -- NOMBRE --marca <nombre>`;
+   - `systemctl --user restart videos-redes`, `npm run chequeo -- --marca <nombre>` y `npm run prueba -- --marca <nombre>`;
+   - su flujo: `npm run n8n -- --importar --marca <nombre>`. Corre a los 30 minutos de cada hora (`N8N_MINUTO`) para no cruzarse con la principal; con más marcas, darle a cada una otro minuto.
+4. Con todo bien y con el OK del dueño, `"pausado": false` en su `negocio.json`.
+5. Anotar en `AVANCE.md` la marca, qué comparte y lo que falta, y rearmar el panel (`/videos-redes:panel`).

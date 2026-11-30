@@ -14,6 +14,8 @@ Trae el **motor ya programado y probado** (`sistema/`): Claude lo instala y lo c
 4. **Publica** a la hora elegida en Instagram y, por Buffer, en TikTok y YouTube Shorts.
 5. **Avisa:** te manda los links por Telegram, o un aviso si algo falló.
 
+**Una o varias marcas:** el mismo sistema maneja varias marcas, cada una con su catálogo, su estilo, su planilla y sus cuentas de Instagram, TikTok y YouTube. Al sumar una, Claude te pregunta qué usa de la que ya tenés (Buffer, el chat de Telegram, la credencial de Google, Gemini, tu voz) y qué va aparte. Un **panel** muestra cada marca, sus cuentas y lo que le falta, en tu PC o al costado del chat en claude.ai.
+
 Usa HyperFrames (HTML + GSAP a MP4) en tu PC, VoxCPM2 para la voz en off (opcional, en tu PC), Gemini gratis para los textos (con plantillas sin IA de respaldo), n8n en Docker como reloj, Instagram por Facebook Login for Business y Buffer gratis para TikTok y YouTube Shorts. **Costo mensual: $0.** Lo único pago es Claude, para armarlo.
 
 ## Comandos
@@ -25,6 +27,9 @@ En la app, los comandos llevan el nombre del plugin adelante: escribí `/videos-
 | `/videos-redes:armar` | Armar el sistema paso a paso: instala el motor, pregunta los datos del negocio, te muestra un video de prueba y conecta la planilla, Telegram, n8n y las redes. Si lo cortás, sigue donde quedó. |
 | `/videos-redes:chequeo` | Revisar que todo ande sin publicar y arreglar lo que falle: token de Instagram vencido, canal de Buffer desconectado, el motor o n8n parados. |
 | `/videos-redes:ayuda` | Uso diario, qué significa cada estado y cada aviso, y cambios: hora, estilo, colores, WhatsApp, pausar, la voz en off. |
+| `/videos-redes:panel` | El panel de marcas y cuentas: qué está conectado, qué está en pausa y qué le falta a cada marca, con botones para pedírselo a Claude. |
+
+Para sumar otra marca, `/videos-redes:armar` o pedíselo con tus palabras ("quiero sumar otra marca").
 
 Además, la skill `automatizacion-videos-redes` responde cualquier duda sobre una pieza del sistema y sabe las trampas de Meta, Buffer, TikTok y YouTube.
 
@@ -48,7 +53,7 @@ Lo que hace falta (programas, servicios y cuentas, con sus links) está en [RECU
 
 ## El motor
 
-`sistema/` es el programa que queda corriendo en tu PC (en `~/videos-redes`): el servicio que arma y publica los videos, las dos plantillas del video, el flujo de n8n, la planilla modelo, el instalador para Linux y sus pruebas. Todo lo de tu negocio va en `config/negocio.json` (marca, web, hora, estilo, colores, WhatsApp, reglas de los textos, pausa) y se puede cambiar sin reiniciar nada. Detalle en [sistema/README.md](sistema/README.md).
+`sistema/` es el programa que queda corriendo en tu PC (en `~/videos-redes`): el servicio que arma y publica los videos, las dos plantillas del video, el flujo de n8n, la planilla modelo, el instalador para Linux y sus pruebas. Todo lo de tu negocio va en `config/negocio.json` (marca, web, hora, estilo, colores, WhatsApp, reglas de los textos, pausa) y se puede cambiar sin reiniciar nada. Cada otra marca va en `marcas/<nombre>/`, con sus datos y lo suyo del `.env`; un motor, un bot y un n8n para todas. Detalle en [sistema/README.md](sistema/README.md).
 
 ## Voz en off (opcional)
 
@@ -65,15 +70,16 @@ Se suma con el paso 9 de `/videos-redes:armar` o pidiéndole a Claude "quiero su
 
 ## Seguridad
 
+- **Varias marcas, sin mezclar cuentas:** el Instagram, los canales, la planilla y el webhook de una marca nunca pasan a otra; si a una marca le falta algo, esa parte queda sin configurar y nunca publica en las cuentas de otra. El chequeo avisa si dos marcas comparten planilla, webhook o cuenta.
 - **Claves:** viven solo en un archivo `.env` de la PC, con permisos 600. Las cargás vos en una terminal con `npm run cargar-clave -- NOMBRE`, que no las muestra. Claude no las pide, no las ve y no las escribe en informes.
 - **Pruebas sin publicar:** videos de prueba que te llegan marcados a Telegram, contenedores de Meta que no se publican y borradores de Buffer que se borran.
-- **Bloqueos automáticos** (`hooks/guardia.py`, en Claude Code y en la app de Claude): antes de cada comando o archivo frenan mostrar, traer o pisar el `.env`, el flujo de n8n (lleva la clave del motor) y los respaldos; escribir una clave en un comando; borrar los volúmenes de Docker donde n8n guarda el flujo y las credenciales, que Claude corra los comandos que publican y que traiga a su espacio la grabación de tu voz. Solo actúan sobre la carpeta del sistema. Necesitan Python 3 (viene con Linux y Mac). Miran solo el comando o el archivo de ese momento y no mandan nada a ningún lado.
+- **Bloqueos automáticos** (`hooks/guardia.py`, en Claude Code y en la app de Claude): antes de cada comando o archivo frenan mostrar, traer o pisar el `.env` (también el de cada marca), los flujos de n8n (llevan la clave del motor) y los respaldos; escribir una clave en un comando; borrar los volúmenes de Docker donde n8n guarda el flujo y las credenciales, que Claude corra los comandos que publican y que traiga a su espacio la grabación de tu voz. Solo actúan sobre la carpeta del sistema. Necesitan Python 3 (viene con Linux y Mac). Miran solo el comando o el archivo de ese momento y no mandan nada a ningún lado.
 - **Respaldo** antes de cada cambio grande, en la misma PC.
 
 ## Componentes
 
 - `skills/automatizacion-videos-redes/`: el conocimiento (qué hace, reglas, arquitectura, Instagram por Facebook Login for Business, Buffer para TikTok y YouTube Shorts, seguridad y lo aprendido sobre contenido) y `references/en-la-pc.md` (carpeta, comandos, claves y archivos).
-- `skills/armar`, `chequeo` y `ayuda`: los flujos de trabajo.
+- `skills/armar`, `chequeo`, `ayuda` y `panel`: los flujos de trabajo.
 - `sistema/`: el motor, con sus pruebas (`npm run pruebas`).
 - `MANUAL.md`: el manual de uso diario.
 - `RECURSOS.md`: programas, servicios, cuentas, costo y tiempo.
@@ -82,11 +88,11 @@ Se suma con el paso 9 de `/videos-redes:armar` o pidiéndole a Claude "quiero su
 
 ## Probado con
 
-El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 90 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada), y arma videos reales de los dos estilos; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. Falta probar un armado completo en una PC nueva. Windows y Mac: sin probar.
+El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 140 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. Falta probar un armado completo en una PC nueva, y varias marcas con cuentas reales. Windows y Mac: sin probar.
 
 ## Versión
 
-0.3.0. Cambios en [CHANGELOG.md](CHANGELOG.md).
+0.4.0. Cambios en [CHANGELOG.md](CHANGELOG.md).
 
 ## Licencia
 

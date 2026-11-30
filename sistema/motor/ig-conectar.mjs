@@ -6,9 +6,12 @@
 //
 //   npm run ig-conectar                          → pide el token en la terminal (no se ve al pegarlo)
 //   npm run ig-conectar -- --archivo <ruta>      → lo lee de un archivo
-// Si tu usuario maneja varias cuentas, elige la de config/negocio.json (cuentas.instagram) o la de IG_CUENTA.
+//   npm run ig-conectar -- --marca mitienda      → conecta el Instagram de otra marca (se guarda en su .env)
+// Si tu usuario maneja varias cuentas, elige la de negocio.json (cuentas.instagram) o la de IG_CUENTA.
+// Con el mismo usuario de Facebook para varias marcas: al generar el token, dejá marcadas TODAS sus páginas. Si
+// desmarcás la de una marca, esa marca deja de publicar.
 import { existsSync, readFileSync } from "node:fs";
-import { CONFIG } from "./config.mjs";
+import { CONFIG, negocioTexto, nombresDeMarcas, obtenerMarca, marcaEnCurso, sufijoMarca } from "./config.mjs";
 import { actualizarEnv, pedirOculto } from "./env.mjs";
 import { traer } from "./util.mjs";
 
@@ -135,7 +138,7 @@ if (buscada) {
 } else {
   fallar(
     `Tu usuario maneja varias cuentas de Instagram: ${conInstagram.map((p) => `@${p.instagram_business_account.username}`).join(", ")}`,
-    "Elegí una: poné su nombre en config/negocio.json (cuentas.instagram) o cargá IG_CUENTA con npm run cargar-clave -- IG_CUENTA --valor nombre, y volvé a correrlo",
+    `Elegí una: poné su nombre en ${negocioTexto()} (cuentas.instagram) o cargá IG_CUENTA con npm run cargar-clave -- IG_CUENTA --valor nombre${sufijoMarca()}, y volvé a correrlo`,
   );
 }
 const cuenta = pagina.instagram_business_account;
@@ -180,4 +183,7 @@ console.log(`✅ Instagram conectado por Facebook: @${yo.username} (id ${cuenta.
 console.log(`   Página: "${pagina.name}" (id ${pagina.id}) · el token de la página ${vence}`);
 console.log(`   Cupo: ${cupo}`);
 console.log(`   Guardado en ${CONFIG.archivoEnv}: IG_USER_ID, IG_TOKEN, IG_API_BASE, IG_CUENTA (el token no se muestra)`);
-console.log("\nAhora: systemctl --user restart videos-redes  y después  npm run chequeo");
+// Si otra marca ya publica en esa cuenta, se avisa (puede ser a propósito: dos marcas en un mismo Instagram).
+const misma = nombresDeMarcas().filter((otra) => otra !== marcaEnCurso() && obtenerMarca(otra).config.instagram.userId === cuenta.id);
+if (misma.length) console.log(`   ⚠️ La marca ${misma.join(", ")} publica en esta misma cuenta de Instagram. Si no es lo que querés, conectá otra.`);
+console.log(`\nAhora: systemctl --user restart videos-redes  y después  npm run chequeo${sufijoMarca() ? ` --${sufijoMarca()}` : ""}`);

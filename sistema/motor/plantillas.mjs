@@ -53,17 +53,18 @@ export function cantidadDe(texto) {
   return "";
 }
 
-let cache = null;
-let cacheFecha = 0;
+// Un archivo por marca (o el común): se guarda cada uno con su fecha.
+const cache = new Map();
 
 // Lee las frases (y las vuelve a leer si alguien editó el archivo, sin reiniciar el motor).
 export function cargarPlantillas() {
-  const fecha = fs.statSync(RUTAS.plantillasTextos).mtimeMs;
-  if (!cache || fecha !== cacheFecha) {
-    cache = JSON.parse(fs.readFileSync(RUTAS.plantillasTextos, "utf8"));
-    cacheFecha = fecha;
-  }
-  return cache;
+  const archivo = RUTAS.plantillasTextos;
+  const fecha = fs.statSync(archivo).mtimeMs;
+  const guardado = cache.get(archivo);
+  if (guardado && guardado.fecha === fecha) return guardado.datos;
+  const datos = JSON.parse(fs.readFileSync(archivo, "utf8"));
+  cache.set(archivo, { fecha, datos });
+  return datos;
 }
 
 // Completa los {marcadores}. Si falta algún dato, devuelve null (esa frase se saltea).

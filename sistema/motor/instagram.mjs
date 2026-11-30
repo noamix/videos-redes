@@ -7,10 +7,11 @@
 //    renueva los lunes.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { CONFIG, RUTAS } from "./config.mjs";
+import { CONFIG, RUTAS, sufijoMarca } from "./config.mjs";
 import { escribirJson, esperar, leerJson, log, traer } from "./util.mjs";
 
-const TOKEN_GUARDADO = path.join(RUTAS.datos, "instagram-token.json");
+// El token renovado (solo el camino viejo de Instagram): cada marca tiene el suyo, en su carpeta datos/.
+const TOKEN_GUARDADO = () => path.join(RUTAS.datos, "instagram-token.json");
 // Pausa entre consultas a Meta mientras procesa el video (las pruebas la achican).
 const ESPERA_MS = Number(process.env.IG_ESPERA_MS || 10000);
 const porFacebook = () => CONFIG.instagram.via === "facebook";
@@ -31,14 +32,14 @@ export function caminoInstagram() {
 async function tokenActual() {
   // El token renovado en datos/ es solo del camino de Instagram; el de la página de Facebook no se renueva.
   if (porFacebook()) return CONFIG.instagram.token;
-  const guardado = await leerJson(TOKEN_GUARDADO, null);
+  const guardado = await leerJson(TOKEN_GUARDADO(), null);
   return guardado?.access_token || CONFIG.instagram.token;
 }
 
 function errorDeMeta(ruta, estado, e = {}) {
   if (e.code === 190) {
     return new Error(
-      `el permiso de Instagram se venció o se revocó (${e.message || "token inválido"}). Hay que volver a conectarlo con npm run ig-conectar (pedíselo a Claude)`,
+      `el permiso de Instagram se venció o se revocó (${e.message || "token inválido"}). Hay que volver a conectarlo con npm run ig-conectar${sufijoMarca() ? ` --${sufijoMarca()}` : ""} (pedíselo a Claude)`,
     );
   }
   const detalle = e.error_user_msg ? ` (${e.error_user_msg})` : "";
@@ -257,7 +258,7 @@ export async function renovarToken() {
   const datos = await r.json().catch(() => ({}));
   if (!r.ok || !datos.access_token) throw new Error(`No pude renovar el token de Instagram: ${datos.error?.message || r.status}`);
   const vence = new Date(Date.now() + Number(datos.expires_in || 0) * 1000).toISOString().slice(0, 10);
-  await escribirJson(TOKEN_GUARDADO, { access_token: datos.access_token, renovado: new Date().toISOString(), vence });
+  await escribirJson(TOKEN_GUARDADO(), { access_token: datos.access_token, renovado: new Date().toISOString(), vence });
   return { ok: true, vence };
 }
 

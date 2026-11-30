@@ -52,6 +52,20 @@ BASH = [
     ("jq . flujo.json", RAIZ + "/n8n", BLOQUEA),
     ("grep -n clave ~/videos-redes/n8n/flujo.json", "/home/usuario", BLOQUEA),
     ("python3 -c 'print(1)' < ~/videos-redes/n8n/flujo.json", "/home/usuario", BLOQUEA),
+    # Varias marcas: cada una tiene su .env en marcas/<nombre>/ y su flujo en n8n/flujo-<nombre>.json
+    ("cat ~/videos-redes/marcas/mitienda/.env", "/home/usuario", BLOQUEA),
+    ("cat .env", RAIZ + "/marcas/mitienda", BLOQUEA),
+    ("cat marcas/mitienda/.env", RAIZ, BLOQUEA),
+    ("grep -rn TOKEN ~/videos-redes/marcas", "/home/usuario", BLOQUEA),
+    ("grep -rn TOKEN ~/videos-redes/marcas/mitienda/", "/home/usuario", BLOQUEA),
+    ("grep -rn TOKEN marcas/mitienda", RAIZ, BLOQUEA),
+    ("grep -rn TOKEN marcas", RAIZ, BLOQUEA),
+    ("grep -rn TOKEN .", RAIZ + "/marcas/mitienda", BLOQUEA),
+    ("grep -rn TOKEN", RAIZ + "/marcas", BLOQUEA),
+    ("find ~/videos-redes/marcas -name '.env*' -exec cat {} +", "/home/usuario", BLOQUEA),
+    ("cp ~/videos-redes/.env ~/videos-redes/marcas/mitienda/.env", "/home/usuario", BLOQUEA),
+    ("cat ~/videos-redes/n8n/flujo-mitienda.json", "/home/usuario", BLOQUEA),
+    ("curl -s -X POST -H 'x-motor-marca: mitienda' http://172.30.0.1:8099/publicar-pendientes", "/home/usuario", BLOQUEA),
     # Claves escritas en un comando
     ("IG_TOKEN_USUARIO='EAAabc123456789' npm run ig-conectar", RAIZ, BLOQUEA),
     ('echo "GEMINI_API_KEY=AIzaSyAbc123def456" >> ~/videos-redes/.env', "/home/usuario", BLOQUEA),
@@ -123,6 +137,17 @@ BASH = [
     ("sed -i '/^IG_TOKEN_USUARIO=/d' .env", RAIZ, PASA),
     ("npm run pruebas", RAIZ, PASA),
     ("docker compose up -d", RAIZ + "/n8n", PASA),
+    ("cat ~/videos-redes/marcas/mitienda/negocio.json", "/home/usuario", PASA),
+    ("ls -la ~/videos-redes/marcas/mitienda", "/home/usuario", PASA),
+    ("grep -rn --exclude='.env*' IG_ ~/videos-redes/marcas", "/home/usuario", PASA),
+    ("grep -rn llaveros marcas/mitienda/lineas.json", RAIZ, PASA),
+    ("grep -c '^IG_TOKEN=.' ~/videos-redes/marcas/mitienda/.env", "/home/usuario", PASA),
+    ("npm run marca -- nueva mitienda --comparte telegram,gemini,google,voz", RAIZ, PASA),
+    ("npm run cargar-clave -- --lista --marca mitienda", RAIZ, PASA),
+    ("npm run cargar-clave -- BUFFER_YOUTUBE --valor mitienda --marca mitienda", RAIZ, PASA),
+    ("npm run chequeo -- --marca mitienda", RAIZ, PASA),
+    ("npm run n8n -- --importar --marca mitienda", RAIZ, PASA),
+    ("npm run panel", RAIZ, PASA),
     # Otros proyectos: no se meten
     ("cat .env", OTRO, PASA),
     ("docker compose down -v", OTRO, PASA),
@@ -149,12 +174,21 @@ LEER = [
     ({"pattern": "TOKEN", "path": RAIZ + "/.env"}, "Grep", "/home/usuario", PASA),
     ({"pattern": "TOKEN", "path": RAIZ}, "Grep", "/home/usuario", PASA),
     ({"pattern": "TOKEN", "path": RAIZ + "/motor", "output_mode": "content"}, "Grep", "/home/usuario", PASA),
+    ({"file_path": RAIZ + "/marcas/mitienda/.env"}, "Read", "/home/usuario", BLOQUEA),
+    ({"file_path": RAIZ + "/marcas/mitienda/negocio.json"}, "Read", "/home/usuario", PASA),
+    ({"file_path": RAIZ + "/n8n/flujo-mitienda.json"}, "Read", "/home/usuario", BLOQUEA),
+    ({"pattern": "TOKEN", "path": RAIZ + "/marcas", "output_mode": "content"}, "Grep", "/home/usuario", BLOQUEA),
+    ({"pattern": "TOKEN", "path": RAIZ + "/marcas/mitienda", "output_mode": "content"}, "Grep", "/home/usuario", BLOQUEA),
+    ({"pattern": "x", "output_mode": "content"}, "Grep", RAIZ + "/marcas/mitienda", BLOQUEA),
+    ({"pattern": "TOKEN", "path": RAIZ + "/marcas/mitienda", "output_mode": "content", "glob": "*.json"}, "Grep", "/home/usuario", PASA),
 ]
 
 ESCRIBIR = [
     ({"file_path": RAIZ + "/.env", "content": "X=1"}, BLOQUEA),
     ({"file_path": RAIZ + "/.env", "old_string": "a", "new_string": "b"}, BLOQUEA),
     ({"file_path": RAIZ + "/.env.example", "content": "X="}, PASA),
+    ({"file_path": RAIZ + "/marcas/mitienda/.env", "content": "X=1"}, BLOQUEA),
+    ({"file_path": RAIZ + "/marcas/mitienda/negocio.json", "content": "{}"}, PASA),
     ({"file_path": RAIZ + "/config/negocio.json", "content": "{}"}, PASA),
     ({"file_path": OTRO + "/.env", "content": "X=1"}, PASA),
 ]
@@ -169,6 +203,9 @@ TRAER = [
     ({"paths": [RAIZ + "/voz/voces/mi-voz/referencia.wav"]}, BLOQUEA),
     ({"paths": ["~/videos-redes/voz/voces"]}, BLOQUEA),
     ({"paths": [RAIZ + "/voz/medicion.json", RAIZ + "/voz/compilacion.log"]}, PASA),
+    ({"paths": [RAIZ + "/marcas/mitienda/.env"]}, BLOQUEA),
+    ({"paths": [RAIZ + "/n8n/flujo-mitienda.json"]}, BLOQUEA),
+    ({"paths": [RAIZ + "/marcas/mitienda/negocio.json", RAIZ + "/panel.html"]}, PASA),
 ]
 
 LLEVAR = [

@@ -61,6 +61,23 @@ Si tu compu la banca, el video puede llevar tu voz diciendo lo mismo que cada pa
 - **Si un video sale sin voz:** la nota de la fila dice por qué. El video sale igual.
 - En Telegram, arriba del video, ves lo que dice la voz. Si no te gusta, tocá **Rehacer**.
 
+## Varias marcas
+
+El mismo sistema puede manejar varias marcas, cada una con su catálogo, su estilo, su planilla y sus cuentas de Instagram, TikTok y YouTube.
+
+- **Para sumar una:** pedile a Claude "quiero sumar otra marca". Te pregunta qué usa de la marca que ya tenés y qué va aparte: Buffer, el chat de Telegram, la credencial de Google, Gemini y la voz. El Buffer gratis tiene 3 canales por cuenta; si no entran todos, conviene uno aparte con el correo de la marca, que también es gratis. La marca nueva arranca en pausa hasta que esté todo listo.
+- **En Telegram**, cada mensaje empieza con el nombre de su marca, por ejemplo "[Mi Tienda] ✅ Publicado en Instagram". Los botones de cada video van a la planilla de su marca.
+- **Cada marca publica a su hora** y se puede pausar sola. Los videos se arman de a uno, aunque sean de marcas distintas.
+- **Con el mismo usuario de Facebook para varias marcas:** cuando Claude te pida autorizar Instagram, dejá marcadas todas las páginas. Si desmarcás la de una marca, esa marca deja de publicar.
+
+## El panel de marcas
+
+Una página con todas tus marcas y sus cuentas: qué está conectado, cuál está en pausa y qué le falta a cada una, con un botón para pedírselo a Claude. Pedile "mostrame el panel" (o `/videos-redes:panel`).
+
+- En la PC queda `panel.html`, en la carpeta del sistema: se abre con doble clic. Ahí los botones copian el pedido para que lo pegues en el chat.
+- En claude.ai también puede quedar al costado del chat, privado. Ahí los botones le mandan el pedido a Claude directamente.
+- No muestra claves ni contraseñas.
+
 ## Cambios que le podés pedir a Claude
 
 Con tus palabras, en Claude Code en la PC del sistema:
@@ -73,6 +90,7 @@ Con tus palabras, en Claude Code en la PC del sistema:
 - "Sacá el WhatsApp del cierre." / "Cambiá el WhatsApp a…"
 - "Dejá de publicar en TikTok."
 - "Quiero sumar la voz en off." / "Cambiá mi voz, grabé otra." / "Apagá la voz." / "La voz dice mal tal palabra."
+- "Quiero sumar otra marca." / "Pausá Mi Tienda." / "¿Qué le falta a Mi Tienda?"
 
 Antes de cambiar algo hace un respaldo, después prueba sin publicar y te avisa.
 
@@ -94,6 +112,7 @@ Las claves (Telegram, Gemini, Instagram, Buffer) están en un archivo de la PC q
 | `/videos-redes:armar` | Armar el sistema, o seguir el armado donde quedó |
 | `/videos-redes:chequeo` | Revisar que todo ande, sin publicar, y arreglar lo que falle |
 | `/videos-redes:ayuda` | Este manual, los avisos y los cambios |
+| `/videos-redes:panel` | El panel de marcas y cuentas |
 
 También podés pedir todo con tus palabras.
 

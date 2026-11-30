@@ -8,6 +8,10 @@ sistema/plantilla*/assets/vendor/
 sistema/.env
 sistema/config/negocio.json
 sistema/n8n/flujo.json
+sistema/n8n/flujo-*.json
+sistema/marcas/
+sistema/panel.html
+sistema/panel-claude.html
 sistema/salida/
 sistema/datos/
 sistema/trabajos/

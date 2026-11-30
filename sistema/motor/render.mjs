@@ -154,8 +154,11 @@ export async function renderizar({ nombreBase, textos, linea, fotos, precio = nu
 
   let usarLogo = false;
   if (CONFIG.logo) {
-    const logo = path.isAbsolute(CONFIG.logo) ? CONFIG.logo : path.join(RUTAS.raiz, CONFIG.logo);
-    if (existsSync(logo)) {
+    // Un logo con ruta relativa se busca primero en la carpeta de la marca y después en la del sistema.
+    const logo = path.isAbsolute(CONFIG.logo)
+      ? CONFIG.logo
+      : [path.join(RUTAS.carpeta, CONFIG.logo), path.join(RUTAS.raiz, CONFIG.logo)].find((x) => existsSync(x)) || "";
+    if (logo && existsSync(logo)) {
       await fs.mkdir(path.join(trabajo, "assets", "marca"), { recursive: true });
       await fs.copyFile(logo, path.join(trabajo, "assets", "marca", "logo.png"));
       usarLogo = true;

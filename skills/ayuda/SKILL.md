@@ -14,6 +14,7 @@ El manual está en `<raíz del plugin>/MANUAL.md` (la raíz es la carpeta que co
   - Hora, estilo, colores, WhatsApp, logo, reglas de los textos o pausa: `config/negocio.json`. El motor lo toma solo, sin reiniciar.
   - Etiqueta, beneficios, hashtags o reglas de una línea: `config/lineas.json`. Frases sin IA: `config/textos-plantillas.json`, y después `npm run chequeo`.
   - Dejar de publicar en una red: `BUFFER_REDES` con `--valor` (por ejemplo `youtube` para dejar solo YouTube) y reiniciar el motor.
+  - **Varias marcas:** cada una tiene sus datos en `marcas/<nombre>/negocio.json` (la principal, en `config/negocio.json`) y sus comandos llevan `--marca <nombre>` (`npm run chequeo -- --marca <nombre>`). Para ver cuáles hay: `npm run marca -- --lista`, o el panel (`/videos-redes:panel`). Sumar otra: `/videos-redes:armar`, "Sumar otra marca". Pausar una sola: `"pausado": true` en su `negocio.json`.
   - Voz en off: para sumarla, el paso 9 de `/videos-redes:armar` (empieza por `npm run voz-evaluar`). Cambiar la voz: grabar de nuevo y `npm run voz-preparar -- archivo --es-mi-voz --reemplazar`. Apagarla: `npm run cargar-clave -- VOZ_MODO --valor no` y reiniciar el motor. Una palabra mal dicha: `voz/pronunciacion.txt`.
   - Siempre: `npm run respaldo` antes, el cambio, una prueba sin publicar (`npm run prueba` si cambió algo del video) y una línea en `AVANCE.md`.
   - Hace falta terminal en la PC del sistema. Si no hay, pedirle que abra Claude Code en esa PC y lo pida ahí.

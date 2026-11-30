@@ -21,6 +21,8 @@ const r = await correr(
   [
     "czf", destino,
     "--exclude=./node_modules", "--exclude=./salida", "--exclude=./trabajos", "--exclude=./respaldos", "--exclude=./datos/cache",
+    // De las otras marcas (marcas/<nombre>/) guarda todo menos sus videos y su caché, como en la principal.
+    "--exclude=./marcas/*/salida", "--exclude=./marcas/*/datos/cache",
     "--exclude=./voz/.venv", "--exclude=./voz/modelos", "--exclude=./voz/llama.cpp-omni", "--exclude=__pycache__",
     "-C", RAIZ, ".",
   ],
