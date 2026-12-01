@@ -89,11 +89,11 @@ Se suma con el paso 9 de `/videos-redes:armar` o pidiéndole a Claude "quiero su
 
 ## Probado con
 
-El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 182 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. El motor de este plugin (2.2) quedó conectado en diciembre de 2026 a las cuentas reales de una segunda marca de esa pyme, en una instalación aparte (chequeo y pruebas sin publicar bien). Falta probar un armado completo en una PC nueva, y varias marcas en un mismo sistema con cuentas reales. Windows y Mac: sin probar.
+El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 185 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. El motor de este plugin (2.2) quedó conectado en diciembre de 2026 a las cuentas reales de una segunda marca de esa pyme, en una instalación aparte (chequeo y pruebas sin publicar bien). Falta probar un armado completo en una PC nueva, y varias marcas en un mismo sistema con cuentas reales. Windows y Mac: sin probar.
 
 ## Versión
 
-0.5.3. Cambios en [CHANGELOG.md](CHANGELOG.md).
+0.5.4. Cambios en [CHANGELOG.md](CHANGELOG.md).
 
 ## Licencia
 

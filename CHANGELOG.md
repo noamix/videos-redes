@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.5.4 (2026-12-01)
+
+**La voz se escucha y la música queda de fondo:**
+
+- La música entraba a la mitad de su volumen, sin importar qué tan fuerte viniera grabado el tema, y la voz salía como la dejaba el programa de voz. Con temas grabados fuertes y una voz bajita, la música tapaba la voz.
+- Ahora, antes de mezclar, se miden las dos: la voz se lleva a -16 LUFS y la música a 12 dB debajo de la voz (`MUSICA_BAJO_VOZ_DB`, de 0 a 30: más alto, música más baja). Mientras habla la voz, la música baja todavía más, como antes. Cada tema se mide una sola vez.
+- Si no se puede medir, mezcla como antes. El registro del motor dice cuánto subió la voz y cuánto bajó la música.
+- 185 pruebas del motor (3 nuevas).
+
 ## 0.5.3 (2026-12-01)
 
 **La voz ya no sale tipo telegrama:**

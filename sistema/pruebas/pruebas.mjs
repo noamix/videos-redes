@@ -1428,6 +1428,35 @@ await probar("voz: frases", async () => {
   );
 });
 
+await probar("voz: la música queda debajo de la voz", async () => {
+  const { argumentosAudio, gananciasDeMezcla, musicaBajoVoz } = await import("../motor/render.mjs");
+  // Un tema grabado fuerte y una voz que sale bajita: con eso, la música tapaba la voz.
+  const musica = path.join(TMP, "musica-fuerte.wav");
+  const vozBaja = path.join(TMP, "voz-bajita.wav");
+  await correrFfmpeg(["-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=20", "-af", "volume=12dB", musica]);
+  await correrFfmpeg(["-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=3", "-af", "volume=-14dB", vozBaja]);
+  const voz = { tramos: [{ ruta: vozBaja, inicio: 0.3, tempo: 1 }, { ruta: vozBaja, inicio: 5.3, tempo: 1 }] };
+  const g = await gananciasDeMezcla({ tema: musica, voz });
+  const separacion = (x) => x.vozLufs + x.voz - (x.musicaLufs + x.musica);
+  ver(
+    "Antes de mezclar, la voz sube a -16 LUFS y la música queda 12 dB debajo, venga como venga grabada",
+    g.voz > 10 && g.musica < -10 && Math.abs(g.vozLufs + g.voz + 16) < 0.2 && Math.abs(separacion(g) - musicaBajoVoz()) < 0.2 && musicaBajoVoz() === 12,
+    JSON.stringify(g),
+  );
+  const grafo = (a) => a[a.indexOf("-filter_complex") + 1];
+  const con = grafo(argumentosAudio({ videoMudo: "v.mp4", destino: "x.mp4", tema: musica, voz, ganancias: g }));
+  const sin = grafo(argumentosAudio({ videoMudo: "v.mp4", destino: "x.mp4", tema: musica, voz }));
+  ver(
+    "La mezcla usa esas ganancias (y sin medición, la música a la mitad, como antes)",
+    con.includes(`volume=${g.voz.toFixed(2)}dB,asplit=2`) && con.includes(`volume=${g.musica.toFixed(2)}dB[musica]`) && sin.includes("volume=0.5[musica]") && !sin.includes("dB,asplit"),
+    con,
+  );
+  process.env.MUSICA_BAJO_VOZ_DB = "18";
+  const g2 = await gananciasDeMezcla({ tema: musica, voz });
+  delete process.env.MUSICA_BAJO_VOZ_DB;
+  ver("MUSICA_BAJO_VOZ_DB cambia cuánto queda la música debajo de la voz", Math.abs(separacion(g2) - 18) < 0.2, JSON.stringify(g2));
+});
+
 await probar("voz: dónde entra cada frase", async () => {
   const p = voz.planearVoz([{ ruta: "a", duracion: 3 }, { ruta: "b", duracion: 5 }, { ruta: "c", duracion: 4 }], 1.2);
   ver("Cada frase arranca con su pantalla y la que no entra se acelera un poco", p.ok && p.tramos.map((t) => t.inicio).join() === "0.3,5.3,10.3" && p.tramos[1].tempo > 1.08 && p.tramos[1].tempo < 1.1 && p.tramos[0].tempo === 1, JSON.stringify(p));

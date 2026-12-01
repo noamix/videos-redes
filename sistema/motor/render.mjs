@@ -36,13 +36,38 @@ async function elegirMusica(semilla) {
 const FUNDIDOS = `afade=t=in:d=0.5,afade=t=out:st=${DURACION - 1.5}:d=1.5`;
 const VOLUMEN_PAREJO = "loudnorm=I=-16:TP=-1.5:LRA=11";
 
+// Con voz, cada parte se lleva a su nivel antes de mezclar: la voz siempre igual y la música por debajo, así no
+// depende de qué tan fuerte venga grabado cada tema ni de cómo salga la voz. MUSICA_BAJO_VOZ_DB (12 por defecto)
+// dice cuántos dB queda la música debajo de la voz: más alto, música más baja.
+const VOZ_LUFS = -16;
+export const musicaBajoVoz = () => {
+  const n = Number(process.env.MUSICA_BAJO_VOZ_DB ?? 12);
+  return Number.isFinite(n) ? Math.min(30, Math.max(0, n)) : 12;
+};
+const limitar = (x, min, max) => Math.min(max, Math.max(min, x));
+const conSigno = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
+
+// Las frases de la voz, cada una en su lugar ([base], [base+1]… son sus entradas). Deja la voz entera en `salida`.
+function cadenaVoz(tramos, base, salida) {
+  const filtros = tramos.map((t, i) => {
+    const tempo = t.tempo > 1.001 ? `,atempo=${t.tempo}` : "";
+    return `[${i + base}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono${tempo},adelay=${Math.round(t.inicio * 1000)}[f${i}]`;
+  });
+  filtros.push(
+    `${tramos.map((_, i) => `[f${i}]`).join("")}amix=inputs=${tramos.length}:normalize=0:duration=longest,` +
+      `apad=whole_dur=${DURACION},aformat=channel_layouts=stereo${salida}`,
+  );
+  return filtros;
+}
+
 /**
  * Arma el audio y lo pega al video, sin volver a codificar la imagen.
  *   · Música: un tema de la carpeta musica/ (o silencio si está vacía).
  *   · Voz (si hay): cada frase entra con su pantalla; la música baja sola mientras habla la voz.
  * voz: { tramos: [{ ruta, inicio, tempo }] } de voz.mjs/planearVoz.
+ * ganancias: { voz, musica } en dB (de gananciasDeMezcla); sin ellas, la música va a la mitad, como antes.
  */
-export function argumentosAudio({ videoMudo, destino, tema, voz = null, comentario = "", medicion = null }) {
+export function argumentosAudio({ videoMudo, destino, tema, voz = null, comentario = "", medicion = null, ganancias = null }) {
   const args = ["-y", "-v", "error", "-i", videoMudo];
   if (tema) args.push("-stream_loop", "-1", "-i", tema);
   else args.push("-f", "lavfi", "-t", String(DURACION), "-i", "anullsrc=r=48000:cl=stereo");
@@ -52,20 +77,15 @@ export function argumentosAudio({ videoMudo, destino, tema, voz = null, comentar
     if (tema) args.push("-af", `${FUNDIDOS},${VOLUMEN_PAREJO}`);
   } else {
     for (const t of tramos) args.push("-i", t.ruta);
-    const filtros = [];
-    tramos.forEach((t, i) => {
-      const tempo = t.tempo > 1.001 ? `,atempo=${t.tempo}` : "";
-      filtros.push(`[${i + 2}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono${tempo},adelay=${Math.round(t.inicio * 1000)}[f${i}]`);
-    });
-    // La voz completa (las frases en su lugar), en estéreo, y una copia que le avisa a la música cuándo bajar.
+    // La voz completa (las frases en su lugar), en estéreo y a su nivel, y una copia que le avisa a la música cuándo bajar.
+    const filtros = cadenaVoz(tramos, 2, "[vozcruda]");
+    const nivelVoz = Number.isFinite(ganancias?.voz) ? `volume=${ganancias.voz.toFixed(2)}dB,` : "";
+    filtros.push(`[vozcruda]${nivelVoz}asplit=2[voz][aviso]`);
+    const nivelMusica = !tema ? "0" : Number.isFinite(ganancias?.musica) ? `${ganancias.musica.toFixed(2)}dB` : "0.5";
     filtros.push(
-      `${tramos.map((_, i) => `[f${i}]`).join("")}amix=inputs=${tramos.length}:normalize=0:duration=longest,` +
-        `apad=whole_dur=${DURACION},aformat=channel_layouts=stereo,asplit=2[voz][aviso]`,
+      `[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${DURACION},asetpts=N/SR/TB,${FUNDIDOS},volume=${nivelMusica}[musica]`,
     );
-    filtros.push(
-      `[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${DURACION},asetpts=N/SR/TB,${FUNDIDOS},volume=${tema ? "0.5" : "0"}[musica]`,
-    );
-    // Mientras habla la voz, la música baja unos 10 dB y vuelve en menos de medio segundo.
+    // Mientras habla la voz, la música baja todavía más y vuelve en menos de medio segundo.
     filtros.push("[musica][aviso]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[musica_baja]");
     // Volumen parejo en -16 LUFS: con la medición de la primera pasada, la ganancia es fija (sin subidas y bajadas).
     filtros.push(`[musica_baja][voz]amix=inputs=2:normalize=0:duration=first,${medicion ? volumenLineal(medicion) : VOLUMEN_PAREJO}[audio]`);
@@ -84,8 +104,8 @@ function volumenLineal(m) {
   );
 }
 
-async function medirVolumen({ videoMudo, tema, voz }) {
-  const args = argumentosAudio({ videoMudo, destino: "-", tema, voz })
+async function medirVolumen({ videoMudo, tema, voz, ganancias = null }) {
+  const args = argumentosAudio({ videoMudo, destino: "-", tema, voz, ganancias })
     .map((a) => (a === VOLUMEN_PAREJO || a.endsWith(`${VOLUMEN_PAREJO}[audio]`) ? a.replace(VOLUMEN_PAREJO, `${VOLUMEN_PAREJO}:print_format=json`) : a));
   // Solo el audio, sin escribir archivo: "-map 0:v" y la salida se cambian por un null.
   const i = args.indexOf("-map");
@@ -100,18 +120,63 @@ async function medirVolumen({ videoMudo, tema, voz }) {
   return m;
 }
 
+// Volumen (LUFS integrados) de lo que sale del último filtro, sin escribir nada.
+async function medirLufs(entradas, filtros, etiqueta) {
+  const grafo = [...filtros, `${etiqueta}${VOLUMEN_PAREJO}:print_format=json[medida]`].join(";");
+  const r = await correr("ffmpeg", ["-nostats", "-v", "info", ...entradas, "-filter_complex", grafo, "-map", "[medida]", "-t", String(DURACION), "-f", "null", "-"], {
+    timeoutMs: 120000,
+  });
+  const json = r.error.slice(r.error.lastIndexOf("{"), r.error.lastIndexOf("}") + 1);
+  const lufs = Number(JSON.parse(json || "{}").input_i);
+  if (!Number.isFinite(lufs) || lufs <= -70) throw new Error("no se oye nada");
+  return lufs;
+}
+
+const lufsDeMusica = new Map(); // tema (y fecha del archivo) → LUFS: un tema se mide una sola vez
+async function medirMusica(tema) {
+  const clave = `${tema}|${(await fs.stat(tema)).mtimeMs}`;
+  if (!lufsDeMusica.has(clave)) {
+    const filtro = `[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${DURACION},asetpts=N/SR/TB[tema]`;
+    lufsDeMusica.set(clave, await medirLufs(["-stream_loop", "-1", "-i", tema], [filtro], "[tema]"));
+  }
+  return lufsDeMusica.get(clave);
+}
+
+/** Cuánto subir o bajar la voz y la música (en dB) para que la voz quede en -16 LUFS y la música, debajo. */
+export async function gananciasDeMezcla({ tema, voz }) {
+  const tramos = voz?.tramos || [];
+  const vozLufs = await medirLufs(tramos.flatMap((t) => ["-i", t.ruta]), cadenaVoz(tramos, 0, "[vozcruda]"), "[vozcruda]");
+  const musicaLufs = tema ? await medirMusica(tema) : null;
+  return {
+    voz: limitar(VOZ_LUFS - vozLufs, -12, 24),
+    musica: musicaLufs === null ? null : limitar(VOZ_LUFS - musicaBajoVoz() - musicaLufs, -40, 12),
+    vozLufs,
+    musicaLufs,
+  };
+}
+
 async function agregarAudio(videoMudo, destino, semilla, voz = null) {
   const tema = await elegirMusica(semilla);
   const comentario = voz?.tramos?.length ? `${CONFIG.voz.aviso} (VoxCPM2)` : "";
   let medicion = null;
+  let ganancias = null;
   if (comentario) {
     try {
-      medicion = await medirVolumen({ videoMudo, tema, voz });
+      ganancias = await gananciasDeMezcla({ tema, voz });
+      log(
+        `Volumen: voz ${ganancias.vozLufs.toFixed(1)} LUFS (${conSigno(ganancias.voz)} dB)` +
+          (ganancias.musicaLufs === null ? "" : `, música ${ganancias.musicaLufs.toFixed(1)} LUFS (${conSigno(ganancias.musica)} dB), ${musicaBajoVoz()} dB debajo de la voz`),
+      );
+    } catch (e) {
+      log(`No pude medir la voz y la música (${e.message}); mezclo con la música a la mitad.`);
+    }
+    try {
+      medicion = await medirVolumen({ videoMudo, tema, voz, ganancias });
     } catch (e) {
       log(`No pude medir el volumen (${e.message}); uso el volumen parejo de una pasada.`);
     }
   }
-  let r = await correr("ffmpeg", argumentosAudio({ videoMudo, destino, tema, voz, comentario, medicion }), { timeoutMs: 180000 });
+  let r = await correr("ffmpeg", argumentosAudio({ videoMudo, destino, tema, voz, comentario, medicion, ganancias }), { timeoutMs: 180000 });
   let conVoz = Boolean(comentario);
   if (r.codigo !== 0 && conVoz) {
     // Si la mezcla con voz falla, el video sale igual, con la música sola.
