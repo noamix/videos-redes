@@ -1,6 +1,6 @@
 {
   "name": "videos-redes-sistema",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Videos diarios de productos para Instagram, TikTok y YouTube Shorts: planilla + n8n + HyperFrames + Gemini + Telegram + Buffer, con voz en off opcional (VoxCPM2)",
   "private": true,
   "license": "AGPL-3.0-only",

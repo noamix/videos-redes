@@ -368,7 +368,7 @@ const { analizarPagina } = await import("../motor/pagina.mjs");
 const { armarPrecio } = await import("../motor/precio.mjs");
 const { publicarReel, probarSubida, instagramConfigurado } = await import("../motor/instagram.mjs");
 const { canalesBuffer, mandarARedes, probarEnvio, revisarRedes, bufferConfigurado } = await import("../motor/buffer.mjs");
-const { enviarRevision, iniciarEscucha, detenerEscucha, reintentarPendientes, telegramConfigurado, pedirHacerAhora, cerrarAvisoEspera } = await import("../motor/telegram.mjs");
+const { enviarRevision, iniciarEscucha, detenerEscucha, reintentarPendientes, telegramConfigurado, pedirHacerAhora, cerrarAvisoEspera, seguirCadena } = await import("../motor/telegram.mjs");
 const espera = await import("../motor/espera.mjs");
 const { fechaLocal, sumarDias } = await import("../motor/util.mjs");
 const hoy = fechaLocal();
@@ -1070,6 +1070,7 @@ const fueraDeHorario = () => {
   return `${(h + 2) % 24}-${(h + 3) % 24}`;
 };
 const PRODUCTOS_VOZ = [{ producto: "Taza A", linea: "tazas" }, { producto: "Remera A", linea: "remeras" }];
+process.env.VOZ_AHORA_PAUSA_S = "0.2"; // entre un video y el siguiente de "Hacer ahora" (en la PC, 60 s)
 
 await probar("hacer ahora: la lista y la vuelta pedida", async () => {
   await fs.rm(ARCHIVO_ESPERA(), { force: true });
@@ -1087,11 +1088,11 @@ await probar("hacer ahora: la lista y la vuelta pedida", async () => {
   await esperar(300);
   const aviso = estado.telegram.slice(mensajes).find((x) => x.metodo === "sendMessage" && /Armo ahora, con voz/.test(x.datos.text || ""));
   ver(
-    "Fuera del horario de la voz, la vuelta pedida arma también los que esperan (una sola vez)",
-    normal.a_generar.length === 1 && pedida.a_generar.length === CONFIG.maxPorCorrida && /Hacer ahora/.test(pedida.resumen) && despues.a_generar.length === 1,
+    "Fuera del horario de la voz, la vuelta pedida arma un video que espera, aunque no sea de hoy (una sola vez)",
+    normal.a_generar.length === 1 && pedida.a_generar.length === 1 && pedida.a_generar[0].fecha === hoy && /Hacer ahora/.test(pedida.resumen) && despues.a_generar.length === 1,
     JSON.stringify([normal.resumen, pedida.resumen, despues.resumen]),
   );
-  ver("La vuelta pedida avisa por Telegram qué arma y cuántos quedan", Boolean(aviso) && /Quedan \d+ esperando/.test(aviso.datos.text), aviso?.datos?.text);
+  ver("La vuelta pedida avisa por Telegram qué arma y que después sigue con los demás", Boolean(aviso) && /Después sigo con los otros \d+ que esperan/.test(aviso.datos.text), aviso?.datos?.text);
   espera.anotarPendientes([]);
   const nada = await pedirHacerAhora();
   ver("Sin videos esperando, lo dice", !nada.ok && /No hay videos esperando la voz/.test(nada.texto), nada.texto);
@@ -1124,7 +1125,7 @@ await probar("hacer ahora: Telegram", async () => {
   await hasta(() => estado.n8n.length > n8nAntes);
   // /hacer de otro chat no hace nada; el del dueño, con el pedido en curso, avisa que ya lo está armando.
   estado.updates.push({ update_id: 303, message: { text: "/hacer", chat: { id: 999 } } }, { update_id: 304, message: { text: "/hacer", ...chat } });
-  await hasta(() => textos().some((x) => /Ya lo estoy armando/.test(x)));
+  await hasta(() => textos().some((x) => /Ya los estoy armando/.test(x)));
   // Rehacer fuera del horario de la voz: queda para la noche, con el botón para rehacerlo ya.
   estado.updates.push({ update_id: 305, callback_query: { id: "h3", data: `re|${otra}`, message: { ...chat, message_id: 53 } } });
   await hasta(() => enviados().some((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === 53));
@@ -1146,7 +1147,7 @@ await probar("hacer ahora: Telegram", async () => {
     pedidos[0]?.datos?.fecha === fecha && pedidos[0]?.datos?.estado === "rehacer" && /Hacer ahora/.test(pedidos[0]?.datos?.nota || "") && pedidos[0]?.datos?.clave === CLAVE_MOTOR && /Armando con voz/.test(JSON.stringify(armando?.datos || {})),
     JSON.stringify(pedidos),
   );
-  ver("/hacer de otro chat no contesta ni pide nada", textos().filter((x) => /Ya lo estoy armando/.test(x)).length === 1 && pedidos.filter((x) => /Hacer ahora/.test(x.datos.nota || "")).length === 1);
+  ver("/hacer de otro chat no contesta ni pide nada", textos().filter((x) => /Ya los estoy armando/.test(x)).length === 1 && pedidos.filter((x) => /Hacer ahora/.test(x.datos.nota || "")).length === 1);
   const rehacer = enviados().find((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === 53);
   ver(
     "Rehacer fuera del horario de la voz deja el botón «Rehacerlo ahora» y lo anota",
@@ -1155,7 +1156,67 @@ await probar("hacer ahora: Telegram", async () => {
   );
   const vuelta = planificar({ productos: PRODUCTOS_VOZ, calendario: [{ fecha, estado: "rehacer", producto: "Taza A", linea: "tazas" }] }, hoy);
   for (const x of vuelta.a_generar) espera.tomarFechaForzada(x.fecha);
-  ver("La vuelta que arranca n8n arma primero ese video, de día y con voz", vuelta.a_generar[0]?.fecha === fecha && !espera.hayForzado(), JSON.stringify(vuelta.resumen));
+  ver("La vuelta que arranca n8n arma ese video, de día y con voz", vuelta.a_generar.length === 1 && vuelta.a_generar[0]?.fecha === fecha && !espera.hayForzado(), JSON.stringify(vuelta.resumen));
+  await esperar(300); // el aviso de la vuelta sale sin esperar
+  espera.terminarCadena();
+  sinVoz();
+});
+
+await probar("hacer ahora: sigue de a uno hasta que no quede ninguno", async () => {
+  Object.assign(CONFIG.voz, { modo: "auto", comando: "x", horario: fueraDeHorario(), urgenteDias: 0, memoriaMinMb: 1, cerrarChrome: false });
+  // Esperan tres (mañana, pasado y el otro); el resto ya tiene video.
+  const calendario = Array.from({ length: CONFIG.diasAdelante + 1 }, (_, d) => ({
+    fecha: sumarDias(hoy, d),
+    estado: [1, 2, 3].includes(d) ? "pendiente" : "aprobado",
+    producto: `Taza ${d}`,
+    linea: "tazas",
+  }));
+  const vuelta = () => planificar({ productos: PRODUCTOS_VOZ, calendario }, hoy);
+  // Lo que hace el motor cuando sale el video de esa vuelta (y n8n lo guarda en la planilla).
+  const salio = async (fecha) => {
+    espera.tomarFechaForzada(fecha);
+    espera.sacarDeEspera(fecha);
+    calendario.find((r) => r.fecha === fecha).estado = "esperando_ok";
+    seguirCadena();
+    await esperar(600);
+  };
+  vuelta();
+  const n8nAntes = estado.n8n.length;
+  const desde = estado.telegram.length;
+  const r = await pedirHacerAhora();
+  const fechas = [];
+  for (let i = 0; i < 3; i++) {
+    const v = vuelta();
+    fechas.push(v.a_generar.map((x) => x.fecha).join());
+    if (v.a_generar[0]) await salio(v.a_generar[0].fecha);
+  }
+  const pedidos = estado.n8n.slice(n8nAntes).map((x) => `${x.datos.fecha}:${x.datos.estado}`);
+  const textos = estado.telegram.slice(desde).filter((x) => x.metodo === "sendMessage").map((x) => x.datos.text || "");
+  ver(
+    "Un toque arma los tres, de a uno: cada video sale y recién ahí pide el siguiente",
+    r.ok && fechas.join("|") === [1, 2, 3].map((d) => sumarDias(hoy, d)).join("|") && pedidos.join() === [1, 2, 3].map((d) => `${sumarDias(hoy, d)}:rehacer`).join(),
+    JSON.stringify({ fechas, pedidos }),
+  );
+  ver(
+    "Avisa al empezar y al terminar, sin un mensaje por vuelta",
+    textos.filter((x) => /Armo ahora, con voz/.test(x)).length === 1 && textos.some((x) => /Listo: armé con voz los 3 videos que esperaban/.test(x)) && !espera.cadena(),
+    JSON.stringify(textos),
+  );
+  // Si en el medio falta memoria, para y dice cuánto falta, con el botón para seguir.
+  for (const d of [1, 2]) calendario[d].estado = "pendiente";
+  vuelta();
+  const desde2 = estado.telegram.length;
+  await pedirHacerAhora();
+  const primera = vuelta().a_generar[0]?.fecha;
+  CONFIG.voz.memoriaMinMb = 10 ** 9;
+  await salio(primera);
+  const corte = estado.telegram.slice(desde2).find((x) => x.metodo === "sendMessage" && /Queda 1 esperando/.test(x.datos.text || ""));
+  ver(
+    "Si en el medio falta memoria, para y lo dice, con el botón para seguir",
+    /armé con voz el video que esperaba/.test(corte?.datos?.text || "") && /no alcanza la memoria/.test(corte?.datos?.text || "") && corte?.datos?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === "ha|" && !espera.cadena(),
+    JSON.stringify(corte?.datos),
+  );
+  espera.soltarForzado();
   sinVoz();
 });
 
@@ -1400,14 +1461,18 @@ if (conRender && pythonVoz) {
     const elegido = vuelta.a_generar.find((x) => x.fecha === fecha);
     for (const x of vuelta.a_generar) if (x.fecha !== fecha) espera.tomarFechaForzada(x.fecha);
     const fila = elegido ? await generar(elegido) : {};
+    await esperar(700);
     sinVoz();
     const cierre = estado.telegram.filter((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === anotado?.aviso?.mensaje).at(-1);
+    const siguiente = estado.n8n.slice(n8nAntes + 1)[0]?.datos;
     ver(
-      "Hacer ahora: el video que esperaba la voz sale con voz, de día, y el aviso pierde el botón",
-      espero.estado === "pendiente" && r.ok && estado.n8n.length === n8nAntes + 1 && fila.estado === "esperando_ok" && /voz/i.test(fila.nota || "") &&
-        !espera.esperando(hoy).some((v) => v.fecha === fecha) && /Ya se armó, con voz/.test(JSON.stringify(cierre?.datos || {})),
-      JSON.stringify({ r, nota: fila.nota, vuelta: vuelta.resumen }),
+      "Hacer ahora: el video que esperaba la voz sale con voz, de día, el aviso pierde el botón y se pide el siguiente",
+      espero.estado === "pendiente" && r.ok && fila.estado === "esperando_ok" && /voz/i.test(fila.nota || "") && !espera.esperando(hoy).some((v) => v.fecha === fecha) &&
+        /Ya se armó, con voz/.test(JSON.stringify(cierre?.datos || {})) && siguiente?.estado === "rehacer" && siguiente?.fecha !== fecha,
+      JSON.stringify({ r, nota: fila.nota, vuelta: vuelta.resumen, siguiente }),
     );
+    espera.terminarCadena();
+    espera.soltarForzado();
     await fs.rm(ARCHIVO_ESPERA(), { force: true });
   });
 }

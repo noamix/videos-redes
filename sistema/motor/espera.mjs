@@ -73,8 +73,35 @@ export function sacarDeEspera(fecha) {
 }
 
 // ---------- "Hacer ahora" ----------
+// Se arma de a un video por vuelta: n8n guarda cada uno apenas sale, así una aprobación en Telegram no queda
+// pisada por el guardado de otro video de la misma vuelta. Cuando un video sale, la "cadena" pide la vuelta
+// siguiente (después de una pausa, para que n8n guarde) hasta que no quede ninguno esperando.
 // Por marca: hasta cuándo vale el pedido (la vuelta que dispara llega en segundos) y qué videos eligió esa vuelta.
 const forzadas = new Map();
+const cadenas = new Map();
+export const TOPE_VIDEOS_SEGUIDOS = 10;
+const MINUTOS_SIN_AVANCE = 40;
+
+/** Arranca una cadena de "Hacer ahora" para la marca en curso. */
+export function empezarCadena() {
+  cadenas.set(marcaEnCurso(), { vueltas: 0, hechos: 0, ultima: Date.now() });
+}
+
+/** La cadena en curso de la marca (o null). Si pasaron 40 minutos sin avanzar, ya no cuenta. */
+export function cadena() {
+  const c = cadenas.get(marcaEnCurso());
+  if (c && Date.now() - c.ultima > MINUTOS_SIN_AVANCE * 60000) {
+    cadenas.delete(marcaEnCurso());
+    return null;
+  }
+  return c || null;
+}
+
+export function terminarCadena() {
+  const c = cadenas.get(marcaEnCurso()) || null;
+  cadenas.delete(marcaEnCurso());
+  return c;
+}
 const fechasForzadas = new Set();
 export const MINUTOS_PEDIDO = 10;
 
@@ -102,6 +129,9 @@ export function tomarForzado() {
 export function marcarFechasForzadas(fechas) {
   for (const f of fechas) fechasForzadas.add(`${marcaEnCurso()}|${f}`);
 }
+
+/** ¿Lo eligió una vuelta de "Hacer ahora"? (sin gastarlo) */
+export const esFechaForzada = (fecha) => fechasForzadas.has(`${marcaEnCurso()}|${fecha}`);
 
 /** ¿Este video lo eligió una vuelta de "Hacer ahora"? (vale una vez) */
 export function tomarFechaForzada(fecha) {

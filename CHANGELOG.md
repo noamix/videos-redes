@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.5.1 (2026-12-01)
+
+**Hacer ahora, de a uno y hasta el final:**
+
+- Un toque arma todos los videos que esperan la voz, de a uno: cada vuelta de n8n arma uno y lo guarda, y un minuto después (`VOZ_AHORA_PAUSA_S`) se pide el siguiente, sin tocar nada más. Avisa al empezar y al terminar ("Listo"). Si en el medio deja de alcanzar la memoria o falla uno, para y lo dice (con el botón para seguir).
+- De a uno a propósito: n8n guarda la planilla al terminar cada vuelta, y con dos videos en la misma vuelta, aprobar el primero en Telegram antes de que saliera el segundo quedaba pisado por ese guardado.
+- 164 pruebas del motor (3 nuevas de la cadena) y la de render de punta a punta ahora también comprueba que se pide el siguiente.
+
 ## 0.5.0 (2026-12-01)
 
 **Hacer ahora:** el dueño decide cuándo se arma la voz.

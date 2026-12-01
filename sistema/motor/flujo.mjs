@@ -9,8 +9,11 @@ import { mandarARedes, revisarRedes } from "./buffer.mjs";
 import { leerPagina } from "./pagina.mjs";
 import { renderizar } from "./render.mjs";
 import { armarPrecio } from "./precio.mjs";
-import { avisarEsperaVoz, cerrarAvisoEspera, enviarRevision, enviarTexto, fechaBonita, telegramConfigurado } from "./telegram.mjs";
-import { anotarEspera, anotarPendientes, marcarFechasForzadas, sacarDeEspera, tomarFechaForzada, tomarForzado } from "./espera.mjs";
+import { avisarEsperaVoz, cerrarAvisoEspera, enviarRevision, enviarTexto, fechaBonita, seguirCadena, telegramConfigurado, textoListo } from "./telegram.mjs";
+import {
+  anotarEspera, anotarPendientes, cadena, esFechaForzada, marcarFechasForzadas, sacarDeEspera, terminarCadena, tomarFechaForzada,
+  tomarForzado,
+} from "./espera.mjs";
 import { CAMPOS, escribirTextos, textosCompletos } from "./textos.mjs";
 import { captionConAviso, escribirFrases } from "./frases.mjs";
 import { generarVoz, horarioVozTexto, planearVoz, prepararMemoria, soloUrgentes, vozActiva } from "./voz.mjs";
@@ -142,7 +145,8 @@ export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal
   candidatas.sort(
     (a, b) => Number(estadoDe(b) === "rehacer") - Number(estadoDe(a) === "rehacer") || a.fecha.localeCompare(b.fecha),
   );
-  const elegidas = candidatas.slice(0, Math.max(0, CONFIG.maxPorCorrida));
+  // La vuelta de "Hacer ahora" arma un solo video: n8n lo guarda apenas sale y después se pide el siguiente.
+  const elegidas = candidatas.slice(0, forzada ? 1 : Math.max(0, CONFIG.maxPorCorrida));
   const fechasElegidas = new Set(elegidas.map((r) => r.fecha));
   // Con voz, se anotan los días que todavía no tienen video: son los que "Hacer ahora" puede armar.
   if (vozActiva()) {
@@ -154,13 +158,20 @@ export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal
   }
   if (forzada) {
     marcarFechasForzadas(elegidas.map((r) => r.fecha));
+    const c = cadena();
+    if (c) Object.assign(c, { vueltas: c.vueltas + 1, ultima: Date.now() });
     const quedan = candidatas.length - elegidas.length;
-    const lista = elegidas.map((r) => `${fechaBonita(r.fecha)} (${r.producto})`).join(" y ");
-    enviarTexto(
-      elegidas.length
-        ? `🎬 Armo ahora, con voz: ${lista}. Tarda unos minutos por video; te llega${elegidas.length > 1 ? "n" : ""} acá para aprobar.${quedan > 0 ? ` Quedan ${quedan} esperando: cuando ${elegidas.length > 1 ? "lleguen" : "llegue"}, tocá /hacer de nuevo.` : ""}`
-        : "No hay videos esperando la voz ✅",
-    ).catch(() => {});
+    if (!elegidas.length) {
+      const fin = terminarCadena();
+      enviarTexto(fin?.hechos ? `✅ Listo: ${textoListo(fin.hechos)}.` : "No hay videos esperando la voz ✅").catch(() => {});
+    } else if (!c || c.vueltas === 1) {
+      const r = elegidas[0];
+      enviarTexto(
+        `🎬 Armo ahora, con voz, el video del ${fechaBonita(r.fecha)} (${r.producto}). Tarda unos minutos y te llega acá para aprobar.` +
+          (quedan > 0 ? ` Después sigo con ${quedan === 1 ? "el otro que espera" : `los otros ${quedan} que esperan`}, de a uno, sin que toques nada.` : "") +
+          " Mientras, no abras programas pesados.",
+      ).catch(() => {});
+    }
   }
 
   const aGenerar = elegidas.map((r) => {
@@ -244,6 +255,7 @@ async function generarAhora(p, base) {
       if (!urgente && !p.prueba) {
         log(`Video del ${base.fecha}: espera la voz (${mem.motivo})`);
         try {
+          if (pedidoAhora) terminarCadena(); // sin memoria, "Hacer ahora" no sigue con los demás
           anotarEspera({ fecha: base.fecha, producto: p.producto, motivo: mem.motivo });
           await avisarEsperaVoz({ fecha: base.fecha, producto: p.producto, motivo: mem.motivo, pedidoAhora });
         } catch (e) {
@@ -358,6 +370,8 @@ async function generarAhora(p, base) {
     } catch (e) {
       log(`No pude sacar el video del ${base.fecha} de los que esperan la voz: ${e.message}`);
     }
+    // "Hacer ahora": después de este, el siguiente de los que esperan.
+    if (pedidoAhora) seguirCadena();
   }
 
   return {
@@ -384,6 +398,7 @@ export async function generar(p) {
   const clave = claveDe(fecha);
   if (enCurso.has(clave)) return { fecha, nota: "Este video ya se estaba generando" };
   enCurso.add(clave);
+  const pedidoAhora = esFechaForzada(fecha);
   try {
     log(`Generando video del ${fecha}: ${p.producto}`);
     const fila = await enCola(() => generarAhora(p, base));
@@ -391,6 +406,7 @@ export async function generar(p) {
     return fila;
   } catch (e) {
     log(`Error generando el video del ${fecha}: ${e.message}`);
+    if (pedidoAhora) terminarCadena(); // si falla uno de "Hacer ahora", no se sigue con los demás
     await enviarTexto(
       `❌ No pude generar el video del ${fechaBonita(fecha)} (${p.producto}).\n${e.message}\n\nCuando lo resuelvas, poné el estado en "pendiente" en la planilla para reintentar.`,
     ).catch(() => {});

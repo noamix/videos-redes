@@ -228,7 +228,7 @@ def murmullo(texto: str, sr: int = 48000, semilla: int = 0) -> np.ndarray:
             partes.append(np.zeros(int(sr * 0.03), np.float32))
             inicio = True
             continue
-        if not c.isalpha() or (not inicio and rng.random() < 0.55):
+        if not c.isalpha() or (not inicio and rng.random() < 0.68):
             continue  # más o menos una sílaba cada 2 o 3 letras
         inicio = False
         n = int(sr * rng.uniform(0.11, 0.2))
