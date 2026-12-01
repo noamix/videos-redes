@@ -49,6 +49,7 @@ No cambies los nombres de las hojas ni de las columnas: el sistema los usa.
 | Salió en Instagram pero falló TikTok o YouTube | Decile a Claude "falló TikTok", o escribí `/videos-redes:chequeo`. |
 | La revisión de los lunes encontró un problema | Escribí `/videos-redes:chequeo`. |
 | No te llegó el video del día | Fijate si la PC estuvo prendida. Si lo estuvo, `/videos-redes:chequeo`. |
+| 🎙️ Un video espera la voz (con el botón **Hacer ahora**) | Faltó memoria para la voz. Si querés que salga ya, cerrá el navegador y los programas pesados y tocá **Hacer ahora**. Si no, se vuelve a intentar en el horario de la voz. |
 
 ## La voz en off (opcional)
 
@@ -57,7 +58,9 @@ Si tu compu la banca, el video puede llevar tu voz diciendo lo mismo que cada pa
 - **Para sumarla:** pedile a Claude "quiero sumar la voz en off". Primero revisa si tu compu la banca, sin instalar nada. Si la banca, la instala, te pide que grabes con el celular un texto corto (unos 15 segundos) y mide cuánto tarda.
 - **Solo tu voz**, o la de alguien que te dio permiso para usarla. No se clona la voz de otras personas.
 - **"Voz generada con IA":** el video y el texto del posteo lo dicen, y se publica con la marca de IA de cada red. Instagram y TikTok piden declarar las voces realistas hechas con IA (con su marca; TikTok también acepta un texto propio en el video o el posteo). YouTube no lo pide si es tu propia voz clonada.
-- **Cuándo se arma:** si tu compu tiene poca memoria, de madrugada (la PC tiene que quedar prendida). De día salen solo los videos de hoy. Si a esa hora falta memoria, en la planilla vas a ver la nota "Espera la voz": se arma en la vuelta siguiente.
+- **Cuándo se arma:** si tu compu tiene poca memoria, de madrugada (la PC tiene que quedar prendida). De día salen solo los videos de hoy. Si a esa hora falta memoria, en la planilla vas a ver la nota "Espera la voz" y te llega un aviso a Telegram: se arma en la vuelta siguiente.
+- **Hacerlo ya, cuando vos quieras:** terminá de usar la compu, cerrá el navegador y los programas pesados, y tocá **Hacer ahora** en el aviso, o mandale **/hacer** al bot (está en su menú). Si la memoria alcanza, en unos minutos te llegan con voz los videos que esperaban; si no alcanza, te dice cuánto falta y no hace nada. Mientras se arma, no abras programas pesados.
+- **Rehacer de día:** un video que no es de hoy se rehace con la voz en el horario de la voz. Si lo querés antes, tocá **Rehacerlo ahora** (con los programas cerrados).
 - **Si un video sale sin voz:** la nota de la fila dice por qué. El video sale igual.
 - En Telegram, arriba del video, ves lo que dice la voz. Si no te gusta, tocá **Rehacer**.
 

@@ -123,6 +123,7 @@ const servidor = http.createServer(async (req, res) => {
         return json(200, { ok: true, result: u });
       }
       if (m[2] === "sendVideo") return json(200, { ok: true, result: { message_id: 10 } });
+      if (m[2] === "sendMessage") return json(200, { ok: true, result: { message_id: 1000 + estado.telegram.length, chat: { id: Number(datos.chat_id) || datos.chat_id } } });
       return json(200, { ok: true, result: true });
     }
     // Gemini
@@ -367,7 +368,8 @@ const { analizarPagina } = await import("../motor/pagina.mjs");
 const { armarPrecio } = await import("../motor/precio.mjs");
 const { publicarReel, probarSubida, instagramConfigurado } = await import("../motor/instagram.mjs");
 const { canalesBuffer, mandarARedes, probarEnvio, revisarRedes, bufferConfigurado } = await import("../motor/buffer.mjs");
-const { enviarRevision, iniciarEscucha, detenerEscucha, reintentarPendientes, telegramConfigurado } = await import("../motor/telegram.mjs");
+const { enviarRevision, iniciarEscucha, detenerEscucha, reintentarPendientes, telegramConfigurado, pedirHacerAhora, cerrarAvisoEspera } = await import("../motor/telegram.mjs");
+const espera = await import("../motor/espera.mjs");
 const { fechaLocal, sumarDias } = await import("../motor/util.mjs");
 const hoy = fechaLocal();
 
@@ -1061,6 +1063,123 @@ await probar("voz: planificar", async () => {
   ver("En el horario de la voz genera como siempre", dentro.a_generar.length === CONFIG.maxPorCorrida && !/esperan/.test(dentro.resumen));
 });
 
+// ---------- "Hacer ahora": armar ya, con voz, lo que espera ----------
+const ARCHIVO_ESPERA = () => path.join(RUTAS.datos, "espera-voz.json");
+const fueraDeHorario = () => {
+  const h = Number(horaLocal().slice(0, 2));
+  return `${(h + 2) % 24}-${(h + 3) % 24}`;
+};
+const PRODUCTOS_VOZ = [{ producto: "Taza A", linea: "tazas" }, { producto: "Remera A", linea: "remeras" }];
+
+await probar("hacer ahora: la lista y la vuelta pedida", async () => {
+  await fs.rm(ARCHIVO_ESPERA(), { force: true });
+  Object.assign(CONFIG.voz, { modo: "auto", comando: "x", horario: fueraDeHorario(), urgenteDias: 0, memoriaMinMb: 1, cerrarChrome: false });
+  const sinLista = await pedirHacerAhora();
+  const normal = planificar({ productos: PRODUCTOS_VOZ, calendario: [] }, hoy);
+  const lista = espera.esperando(hoy);
+  ver("Antes de la primera vuelta de n8n no hay lista, y lo dice", !sinLista.ok && /próxima vuelta/.test(sinLista.texto), sinLista.texto);
+  ver("Cada vuelta anota los días que todavía no tienen video", lista.length === CONFIG.diasAdelante + 1 && lista[0].fecha === hoy && lista.every((v) => v.producto), JSON.stringify(lista));
+  const mensajes = estado.telegram.length;
+  espera.forzarVoz();
+  const pedida = planificar({ productos: PRODUCTOS_VOZ, calendario: [] }, hoy);
+  const despues = planificar({ productos: PRODUCTOS_VOZ, calendario: [] }, hoy);
+  for (const x of pedida.a_generar) espera.tomarFechaForzada(x.fecha);
+  await esperar(300);
+  const aviso = estado.telegram.slice(mensajes).find((x) => x.metodo === "sendMessage" && /Armo ahora, con voz/.test(x.datos.text || ""));
+  ver(
+    "Fuera del horario de la voz, la vuelta pedida arma también los que esperan (una sola vez)",
+    normal.a_generar.length === 1 && pedida.a_generar.length === CONFIG.maxPorCorrida && /Hacer ahora/.test(pedida.resumen) && despues.a_generar.length === 1,
+    JSON.stringify([normal.resumen, pedida.resumen, despues.resumen]),
+  );
+  ver("La vuelta pedida avisa por Telegram qué arma y cuántos quedan", Boolean(aviso) && /Quedan \d+ esperando/.test(aviso.datos.text), aviso?.datos?.text);
+  espera.anotarPendientes([]);
+  const nada = await pedirHacerAhora();
+  ver("Sin videos esperando, lo dice", !nada.ok && /No hay videos esperando la voz/.test(nada.texto), nada.texto);
+  sinVoz();
+  const sinLaVoz = await pedirHacerAhora();
+  ver("Sin voz en off, dice que no hace falta", !sinLaVoz.ok && /sin voz/.test(sinLaVoz.texto), sinLaVoz.texto);
+});
+
+await probar("hacer ahora: Telegram", async () => {
+  Object.assign(CONFIG.voz, { modo: "auto", comando: "x", horario: fueraDeHorario(), urgenteDias: 0, memoriaMinMb: 10 ** 9, cerrarChrome: false });
+  planificar({ productos: PRODUCTOS_VOZ, calendario: [] }, hoy);
+  const fecha = sumarDias(hoy, 2);
+  const otra = sumarDias(hoy, 4);
+  const chat = { chat: { id: Number(CHAT) } };
+  const desde = estado.telegram.length;
+  const n8nAntes = estado.n8n.length;
+  const enviados = () => estado.telegram.slice(desde);
+  const textos = () => enviados().filter((x) => x.metodo === "sendMessage").map((x) => x.datos.text || "");
+  const hasta = async (cond) => {
+    for (let i = 0; i < 60 && !cond(); i++) await esperar(100);
+  };
+  iniciarEscucha().catch(() => {});
+  // Sin memoria: no pide nada, dice cuánto falta y deja el botón para probar de nuevo.
+  estado.updates.push({ update_id: 301, callback_query: { id: "h1", data: `ha|${fecha}`, message: { ...chat, message_id: 51 } } });
+  await hasta(() => textos().some((x) => /Todavía no alcanza la memoria/.test(x)));
+  const n8nSinMemoria = estado.n8n.length;
+  // Con memoria: pide la vuelta a n8n (como Rehacer) y el botón pasa a "Armando".
+  CONFIG.voz.memoriaMinMb = 1;
+  estado.updates.push({ update_id: 302, callback_query: { id: "h2", data: `ha|${fecha}`, message: { ...chat, message_id: 52 } } });
+  await hasta(() => estado.n8n.length > n8nAntes);
+  // /hacer de otro chat no hace nada; el del dueño, con el pedido en curso, avisa que ya lo está armando.
+  estado.updates.push({ update_id: 303, message: { text: "/hacer", chat: { id: 999 } } }, { update_id: 304, message: { text: "/hacer", ...chat } });
+  await hasta(() => textos().some((x) => /Ya lo estoy armando/.test(x)));
+  // Rehacer fuera del horario de la voz: queda para la noche, con el botón para rehacerlo ya.
+  estado.updates.push({ update_id: 305, callback_query: { id: "h3", data: `re|${otra}`, message: { ...chat, message_id: 53 } } });
+  await hasta(() => enviados().some((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === 53));
+  detenerEscucha();
+  await esperar(300);
+  const menu = enviados().find((x) => x.metodo === "setMyCommands");
+  ver("El menú del bot tiene /hacer", (menu?.datos?.commands || []).some((c) => c.command === "hacer"), JSON.stringify(menu?.datos));
+  const falta = enviados().find((x) => x.metodo === "sendMessage" && /Todavía no alcanza la memoria/.test(x.datos.text || ""));
+  const toast = enviados().find((x) => x.metodo === "answerCallbackQuery" && x.datos.callback_query_id === "h1");
+  ver(
+    "Sin memoria no pide nada: dice cuánto falta, con el botón para probar de nuevo",
+    n8nSinMemoria === n8nAntes && /faltan/.test(falta?.datos?.text || "") && falta?.datos?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === `ha|${fecha}` && /Falta memoria/.test(toast?.datos?.text || ""),
+    JSON.stringify(falta?.datos),
+  );
+  const pedidos = estado.n8n.slice(n8nAntes);
+  const armando = enviados().find((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === 52);
+  ver(
+    "Con memoria, le pide a n8n la vuelta del video (como Rehacer) y el botón dice «Armando»",
+    pedidos[0]?.datos?.fecha === fecha && pedidos[0]?.datos?.estado === "rehacer" && /Hacer ahora/.test(pedidos[0]?.datos?.nota || "") && pedidos[0]?.datos?.clave === CLAVE_MOTOR && /Armando con voz/.test(JSON.stringify(armando?.datos || {})),
+    JSON.stringify(pedidos),
+  );
+  ver("/hacer de otro chat no contesta ni pide nada", textos().filter((x) => /Ya lo estoy armando/.test(x)).length === 1 && pedidos.filter((x) => /Hacer ahora/.test(x.datos.nota || "")).length === 1);
+  const rehacer = enviados().find((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === 53);
+  ver(
+    "Rehacer fuera del horario de la voz deja el botón «Rehacerlo ahora» y lo anota",
+    JSON.stringify(rehacer?.datos?.reply_markup || {}).includes(`ha|${otra}`) && /rehacerlo/.test(espera.esperando(hoy).find((v) => v.fecha === otra)?.motivo || ""),
+    JSON.stringify(rehacer?.datos),
+  );
+  const vuelta = planificar({ productos: PRODUCTOS_VOZ, calendario: [{ fecha, estado: "rehacer", producto: "Taza A", linea: "tazas" }] }, hoy);
+  for (const x of vuelta.a_generar) espera.tomarFechaForzada(x.fecha);
+  ver("La vuelta que arranca n8n arma primero ese video, de día y con voz", vuelta.a_generar[0]?.fecha === fecha && !espera.hayForzado(), JSON.stringify(vuelta.resumen));
+  sinVoz();
+});
+
+await probar("hacer ahora: aviso cuando un video espera la voz", async () => {
+  Object.assign(CONFIG.voz, { modo: "auto", comando: "x", horario: "", urgenteDias: 0, memoriaMinMb: 10 ** 9, cerrarChrome: false });
+  const f = sumarDias(hoy, 5);
+  const desde = estado.telegram.length;
+  const r1 = await generar({ fecha: f, linea: "tazas", producto: "Taza A" });
+  const r2 = await generar({ fecha: f, linea: "tazas", producto: "Taza A" });
+  const avisos = estado.telegram.slice(desde).filter((x) => x.metodo === "sendMessage" && /espera la voz/.test(x.datos.text || ""));
+  const anotado = espera.esperando(hoy).find((v) => v.fecha === f);
+  ver(
+    "Un video que espera la voz queda pendiente y avisa una vez por día, con el botón «Hacer ahora»",
+    r1.estado === "pendiente" && r2.estado === "pendiente" && /Espera la voz/.test(r1.nota) && avisos.length === 1 && avisos[0].datos.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === `ha|${f}`,
+    JSON.stringify(avisos.map((a) => a.datos)),
+  );
+  ver("Queda anotado, con el motivo y el mensaje del aviso", Boolean(anotado?.aviso?.mensaje) && /la voz necesita/.test(anotado?.motivo || ""), JSON.stringify(anotado));
+  await cerrarAvisoEspera(anotado?.aviso, true);
+  const cierre = estado.telegram.at(-1);
+  ver("Cuando el video sale, el aviso pierde el botón", cierre?.metodo === "editMessageReplyMarkup" && cierre.datos.message_id === anotado?.aviso?.mensaje && /Ya se armó, con voz/.test(JSON.stringify(cierre.datos.reply_markup)));
+  sinVoz();
+  await fs.rm(ARCHIVO_ESPERA(), { force: true });
+});
+
 await probar("voz: frases", async () => {
   const textos = { etiqueta: "Tazas", p1: "Tu café, en la taza justa", p2_titulo: "Taza de cerámica", p2_punto_1: "Capacidad de 350 ml", p2_punto_2: "Pack de 6 unidades", p2_punto_3: "Apta lavavajillas", p3_titulo: "Pedilas hoy", p3_sub: "Todo el catálogo en la web" };
   const linea = LINEAS.tazas;
@@ -1263,6 +1382,33 @@ if (conRender && pythonVoz) {
     );
     ver(`Render con voz: volumen parejo en -16 LUFS (${lufs})`, Math.abs(lufs + 16) <= 1.5);
     if (fila.archivo) console.log(`   video: ${ruta}`);
+  });
+
+  await probar("render: hacer ahora de punta a punta", async () => {
+    // Un video que esperó la voz por falta de memoria sale con voz, de día, cuando el dueño toca "Hacer ahora".
+    await escribirNegocio({ estilo: "cajas" });
+    refrescarNegocio();
+    conVozSimulada({ horario: fueraDeHorario(), memoriaMinMb: 10 ** 9, cerrarChrome: false });
+    const fecha = sumarDias(hoy, 6);
+    const pedido = { fecha, linea: "tazas", producto: "Taza de cerámica 350 ml x6 unid", link: `${BASE}/producto/woo` };
+    const espero = await generar(pedido);
+    const anotado = espera.esperando(hoy).find((v) => v.fecha === fecha);
+    CONFIG.voz.memoriaMinMb = 1;
+    const n8nAntes = estado.n8n.length;
+    const r = await pedirHacerAhora({ fecha });
+    const vuelta = planificar({ productos: [{ producto: pedido.producto, linea: "tazas", link: pedido.link }], calendario: [{ fecha, estado: "rehacer", producto: pedido.producto, linea: "tazas" }] }, hoy);
+    const elegido = vuelta.a_generar.find((x) => x.fecha === fecha);
+    for (const x of vuelta.a_generar) if (x.fecha !== fecha) espera.tomarFechaForzada(x.fecha);
+    const fila = elegido ? await generar(elegido) : {};
+    sinVoz();
+    const cierre = estado.telegram.filter((x) => x.metodo === "editMessageReplyMarkup" && x.datos.message_id === anotado?.aviso?.mensaje).at(-1);
+    ver(
+      "Hacer ahora: el video que esperaba la voz sale con voz, de día, y el aviso pierde el botón",
+      espero.estado === "pendiente" && r.ok && estado.n8n.length === n8nAntes + 1 && fila.estado === "esperando_ok" && /voz/i.test(fila.nota || "") &&
+        !espera.esperando(hoy).some((v) => v.fecha === fecha) && /Ya se armó, con voz/.test(JSON.stringify(cierre?.datos || {})),
+      JSON.stringify({ r, nota: fila.nota, vuelta: vuelta.resumen }),
+    );
+    await fs.rm(ARCHIVO_ESPERA(), { force: true });
   });
 }
 

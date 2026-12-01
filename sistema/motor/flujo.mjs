@@ -9,7 +9,8 @@ import { mandarARedes, revisarRedes } from "./buffer.mjs";
 import { leerPagina } from "./pagina.mjs";
 import { renderizar } from "./render.mjs";
 import { armarPrecio } from "./precio.mjs";
-import { enviarRevision, enviarTexto, fechaBonita, telegramConfigurado } from "./telegram.mjs";
+import { avisarEsperaVoz, cerrarAvisoEspera, enviarRevision, enviarTexto, fechaBonita, telegramConfigurado } from "./telegram.mjs";
+import { anotarEspera, anotarPendientes, marcarFechasForzadas, sacarDeEspera, tomarFechaForzada, tomarForzado } from "./espera.mjs";
 import { CAMPOS, escribirTextos, textosCompletos } from "./textos.mjs";
 import { captionConAviso, escribirFrases } from "./frases.mjs";
 import { generarVoz, horarioVozTexto, planearVoz, prepararMemoria, soloUrgentes, vozActiva } from "./voz.mjs";
@@ -125,12 +126,16 @@ export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal
     nuevas.push(fila);
   }
 
-  // Con voz y VOZ_HORARIO: la voz se arma en ese horario. Fuera de él solo se generan los urgentes (los de hoy).
-  const deDia = soloUrgentes(ahora);
+  // Con voz y VOZ_HORARIO: la voz se arma en ese horario. Fuera de él solo se generan los urgentes (los de hoy),
+  // salvo en la vuelta que dispara "Hacer ahora" desde Telegram (el dueño cerró los programas y lo pidió).
+  const forzada = vozActiva() && tomarForzado();
+  const deDia = !forzada && soloUrgentes(ahora);
   const fin = deDia ? sumarDias(hoy, Math.min(CONFIG.diasAdelante, CONFIG.voz.urgenteDias)) : sumarDias(hoy, CONFIG.diasAdelante);
   const esperanLaNoche = [];
+  const sinVideo = [];
   const candidatas = [...porFecha.values()].filter((r) => {
     const toca = r.fecha >= hoy && ["", "pendiente", "rehacer"].includes(estadoDe(r)) && !enCurso.has(claveDe(r.fecha));
+    if (toca && r.fecha <= sumarDias(hoy, CONFIG.diasAdelante)) sinVideo.push(r);
     if (toca && r.fecha > fin && r.fecha <= sumarDias(hoy, CONFIG.diasAdelante)) esperanLaNoche.push(r.fecha);
     return toca && r.fecha <= fin;
   });
@@ -139,6 +144,24 @@ export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal
   );
   const elegidas = candidatas.slice(0, Math.max(0, CONFIG.maxPorCorrida));
   const fechasElegidas = new Set(elegidas.map((r) => r.fecha));
+  // Con voz, se anotan los días que todavía no tienen video: son los que "Hacer ahora" puede armar.
+  if (vozActiva()) {
+    try {
+      anotarPendientes(sinVideo.sort((a, b) => a.fecha.localeCompare(b.fecha)).map((r) => ({ fecha: r.fecha, producto: r.producto })));
+    } catch (e) {
+      log(`No pude anotar los videos que esperan la voz: ${e.message}`);
+    }
+  }
+  if (forzada) {
+    marcarFechasForzadas(elegidas.map((r) => r.fecha));
+    const quedan = candidatas.length - elegidas.length;
+    const lista = elegidas.map((r) => `${fechaBonita(r.fecha)} (${r.producto})`).join(" y ");
+    enviarTexto(
+      elegidas.length
+        ? `🎬 Armo ahora, con voz: ${lista}. Tarda unos minutos por video; te llega${elegidas.length > 1 ? "n" : ""} acá para aprobar.${quedan > 0 ? ` Quedan ${quedan} esperando: cuando ${elegidas.length > 1 ? "lleguen" : "llegue"}, tocá /hacer de nuevo.` : ""}`
+        : "No hay videos esperando la voz ✅",
+    ).catch(() => {});
+  }
 
   const aGenerar = elegidas.map((r) => {
     const prod =
@@ -167,7 +190,7 @@ export function planificar({ productos = [], calendario = [] }, hoy = fechaLocal
     hoy,
     filas_nuevas: nuevas.filter((f) => !fechasElegidas.has(f.fecha)),
     a_generar: aGenerar,
-    resumen: `${nuevas.length} día(s) agendado(s), ${aGenerar.length} video(s) a generar${deNoche}`,
+    resumen: `${nuevas.length} día(s) agendado(s), ${aGenerar.length} video(s) a generar${deNoche}${forzada ? " (pedido desde Telegram: Hacer ahora)" : ""}`,
   };
 }
 
@@ -207,6 +230,7 @@ async function generarAhora(p, base) {
   // Voz en off: primero se mira la memoria (en el horario de la voz, si hace falta y está permitido, se cierra el navegador).
   // Si no alcanza y el video no es urgente, queda para la vuelta siguiente sin gastar nada.
   let conVoz = vozActiva() && !p.sin_voz;
+  const pedidoAhora = tomarFechaForzada(base.fecha); // lo eligió una vuelta de "Hacer ahora"
   if (conVoz) {
     const urgente = base.fecha <= sumarDias(fechaLocal(), CONFIG.voz.urgenteDias);
     const mem = await prepararMemoria();
@@ -219,6 +243,12 @@ async function generarAhora(p, base) {
     if (!mem.ok) {
       if (!urgente && !p.prueba) {
         log(`Video del ${base.fecha}: espera la voz (${mem.motivo})`);
+        try {
+          anotarEspera({ fecha: base.fecha, producto: p.producto, motivo: mem.motivo });
+          await avisarEsperaVoz({ fecha: base.fecha, producto: p.producto, motivo: mem.motivo, pedidoAhora });
+        } catch (e) {
+          log(`No pude avisar que el video del ${base.fecha} espera la voz: ${e.message}`);
+        }
         return {
           ...base,
           estado: p.regenerar_textos ? "rehacer" : "pendiente",
@@ -318,6 +348,16 @@ async function generarAhora(p, base) {
     }
   } else if (!telegramConfigurado()) {
     avisos.push("Telegram sin configurar: aprobalo poniendo 'aprobado' en la planilla.");
+  }
+
+  // Ya no espera la voz: si se había avisado, el aviso pierde el botón "Hacer ahora".
+  if (!p.prueba) {
+    try {
+      const antes = sacarDeEspera(base.fecha);
+      if (antes?.aviso) await cerrarAvisoEspera(antes.aviso, conVozFinal).catch(() => {});
+    } catch (e) {
+      log(`No pude sacar el video del ${base.fecha} de los que esperan la voz: ${e.message}`);
+    }
   }
 
   return {

@@ -9,6 +9,7 @@ El manual está en `<raíz del plugin>/MANUAL.md` (la raíz es la carpeta que co
 
 - **"¿Cómo funciona?" o "¿qué hago todos los días?":** los 5 pasos de "Qué hace solo", en una línea cada uno, y lo que le toca a él: aprobar o rehacer en Telegram.
 - **Un estado de la planilla o un aviso de Telegram:** qué significa y qué hacer, con las tablas del manual. Si es una falla, seguir la skill `chequeo`.
+- **"Quiero que el video salga ya, con voz" o "no se hizo por falta de memoria":** que cierre el navegador y los programas pesados y toque **Hacer ahora** en el aviso de Telegram, o le mande **/hacer** al bot. Si la memoria no alcanza, el bot le dice cuánto falta. Pasa por n8n como Rehacer: n8n tiene que estar andando.
 - **Un cambio** (formatos en `references/en-la-pc.md` de la skill `automatizacion-videos-redes`):
   - Productos: los maneja él en la planilla (`activo` y `mostrar_precio`). Explicarle cómo.
   - Hora, estilo, colores, WhatsApp, logo, reglas de los textos o pausa: `config/negocio.json`. El motor lo toma solo, sin reiniciar.

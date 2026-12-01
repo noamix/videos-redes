@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.5.0 (2026-12-01)
+
+**Hacer ahora:** el dueño decide cuándo se arma la voz.
+
+- Cuando un video queda esperando la voz por falta de memoria, llega un aviso a Telegram con el botón **Hacer ahora** (uno por video y por día; cuando el video sale, el botón se va). Además, **/hacer** queda en el menú del bot.
+- Al tocarlo, el motor mira la memoria. Si alcanza, arma en ese momento, con voz y fuera del horario de la voz, los videos que esperan (hasta `MAX_POR_CORRIDA` por vez) y avisa cuáles. Si no alcanza, dice cuánto falta y si el navegador está abierto, y no hace nada.
+- Rehacer de día un video que no es de hoy sigue quedando para la noche, pero con el botón **Rehacerlo ahora** al lado.
+- No cambia el flujo de n8n: el pedido entra por el webhook de las respuestas, como Rehacer, y esa vuelta de `/planificar` ignora `VOZ_HORARIO` una sola vez. Si n8n no arranca la vuelta en 3 minutos, el bot lo avisa.
+- Los videos que esperan salen de cada vuelta de n8n y quedan en `datos/espera-voz.json` de cada marca.
+- 161 pruebas del motor (15 nuevas: la lista, la vuelta pedida, los botones, /hacer desde otro chat, sin memoria, sin voz y el aviso) y una de render de punta a punta (el video que esperaba sale con voz y el aviso pierde el botón).
+
 ## 0.4.1 (2026-12-01)
 
 Lo aprendido al sumar una segunda marca con cuentas reales (Instagram, TikTok y YouTube nuevos, con su Buffer):

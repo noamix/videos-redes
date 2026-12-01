@@ -1,11 +1,13 @@
 // Telegram: manda cada video para revisar con botones Aprobar / Rehacer y escucha las respuestas.
 // El bot es uno solo para todas las marcas. Con varias, cada mensaje dice de qué marca es y cada botón lleva
 // la marca, así la respuesta va al flujo de n8n (y a la planilla) de esa marca.
+// Con voz en off, /hacer (en el menú del bot) y el botón "Hacer ahora" arman ya, con voz, los videos que esperan.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { CONFIG, PRINCIPAL, conMarca, etiquetaMarca, existeMarca, hayVariasMarcas, marcaEnCurso, obtenerMarca } from "./config.mjs";
+import { CONFIG, PRINCIPAL, conMarca, etiquetaMarca, existeMarca, hayVariasMarcas, marcaEnCurso, nombresDeMarcas, obtenerMarca } from "./config.mjs";
 import { instagramConfigurado } from "./instagram.mjs";
-import { horarioVozTexto, soloUrgentes } from "./voz.mjs";
+import { chromesAbiertos, horarioVozTexto, memoriaDisponibleMb, soloUrgentes, vozActiva } from "./voz.mjs";
+import { anotarAviso, anotarEspera, esperando, forzarVoz, hayForzado, listaArmada, sacarDeEspera, soltarForzado } from "./espera.mjs";
 import { ahoraTexto, enRangoHorario, escribirJson, esperar, fechaLocal, leerJson, log, sumarDias, traer } from "./util.mjs";
 
 // En las horas de TELEGRAM_SILENCIO (por defecto de 23 a 7) los mensajes llegan sin sonido.
@@ -52,6 +54,101 @@ export async function enviarTexto(texto) {
     disable_web_page_preview: true,
     disable_notification: enSilencio(),
   });
+}
+
+// ---------- "Hacer ahora": armar ya, con voz, los videos que esperan ----------
+const miles = (n) => Number(n).toLocaleString("es-AR");
+const marcaDelBoton = () => (marcaEnCurso() === PRINCIPAL ? "" : `|${marcaEnCurso()}`);
+const botonHacer = (fecha = "", texto = "🎬 Hacer ahora") => ({ text: texto, callback_data: `ha|${fecha}${marcaDelBoton()}` });
+
+async function enviarConBoton(texto, boton) {
+  if (!telegramConfigurado()) return null;
+  return api("sendMessage", {
+    chat_id: CONFIG.telegram.chat,
+    text: conEtiqueta(texto).slice(0, 4000),
+    disable_web_page_preview: true,
+    disable_notification: enSilencio(),
+    reply_markup: { inline_keyboard: [[boton]] },
+  });
+}
+
+async function quitarBoton(aviso, texto) {
+  await api("editMessageReplyMarkup", {
+    chat_id: aviso.chat,
+    message_id: aviso.mensaje,
+    reply_markup: { inline_keyboard: [[{ text: texto, callback_data: "nada|x" }]] },
+  });
+}
+
+/** Avisa que un video quedó esperando la voz, con el botón "Hacer ahora": uno por video y por día. */
+export async function avisarEsperaVoz({ fecha, producto, motivo, pedidoAhora = false }) {
+  if (!telegramConfigurado()) return null;
+  const antes = esperando().find((v) => v.fecha === fecha);
+  if (!pedidoAhora && antes?.avisado === fechaLocal()) return null;
+  const texto = pedidoAhora
+    ? `⚠️ Al armar el video del ${fechaBonita(fecha)} (${producto}) no alcanzó la memoria para la voz: ${motivo}. Cerrá algo más y tocá de nuevo.`
+    : `🎙️ El video del ${fechaBonita(fecha)} (${producto}) espera la voz: ${motivo}. Lo vuelvo a intentar ${horarioVozTexto()}. Si lo querés ya, cerrá el navegador y los programas pesados, y tocá «Hacer ahora».`;
+  const msg = await enviarConBoton(texto, botonHacer(fecha));
+  if (antes?.aviso) await quitarBoton(antes.aviso, "🎙️ Hay un aviso más nuevo").catch(() => {});
+  if (msg?.message_id) anotarAviso(fecha, { chat: msg.chat?.id ?? CONFIG.telegram.chat, mensaje: msg.message_id });
+  return msg;
+}
+
+/** El video del aviso ya salió: el botón "Hacer ahora" se va. */
+export async function cerrarAvisoEspera(aviso, conVoz) {
+  if (!aviso?.mensaje || !CONFIG.telegram.token) return;
+  await quitarBoton(aviso, conVoz ? "✅ Ya se armó, con voz" : "✅ Ya se armó");
+}
+
+// Si n8n no arranca la vuelta en unos minutos (flujo apagado), el pedido se suelta y se avisa.
+function vigilarPedido(minutos = 3) {
+  const marca = marcaEnCurso();
+  setTimeout(() => {
+    conMarca(marca, async () => {
+      if (!hayForzado()) return;
+      soltarForzado();
+      await enviarTexto("⚠️ Le pedí a n8n que arme los videos y no arrancó. Fijate que el flujo esté activo en n8n y tocá /hacer de nuevo.").catch(() => {});
+    }).catch(() => {});
+  }, minutos * 60000).unref();
+}
+
+/**
+ * "Hacer ahora": arma ya, con voz, el video que espera (el más próximo, o el de esa fecha) y, en la misma vuelta,
+ * hasta MAX_POR_CORRIDA. Antes mira la memoria: si no alcanza, no pide nada y dice cuánto falta. Para arrancar la
+ * vuelta usa el webhook de las respuestas de n8n, como Rehacer (no hace falta cambiar el flujo).
+ * Devuelve { ok, texto, memoria?, listo? }.
+ */
+export async function pedirHacerAhora({ fecha = "" } = {}) {
+  if (!vozActiva()) return { ok: false, listo: true, texto: "Este sistema arma los videos sin voz, cada hora: no hace falta pedirlo." };
+  if (CONFIG.pausado) return { ok: false, listo: true, texto: "Está en pausa: no se arma ningún video." };
+  if (!listaArmada()) {
+    return { ok: false, texto: "Todavía no sé qué videos esperan la voz: me lo dice n8n en su próxima vuelta (una por hora). Probá después." };
+  }
+  const lista = esperando();
+  if (fecha && !lista.some((v) => v.fecha === fecha)) return { ok: false, listo: true, texto: `El video del ${fechaBonita(fecha)} ya no espera la voz ✅` };
+  if (!lista.length) return { ok: false, listo: true, texto: "No hay videos esperando la voz ✅" };
+  if (hayForzado()) return { ok: false, texto: "Ya lo estoy armando: en unos minutos te llega." };
+  const libre = memoriaDisponibleMb();
+  const necesaria = CONFIG.voz.memoriaMinMb;
+  if (libre !== null && libre < necesaria) {
+    const navegador = chromesAbiertos().length ? " El navegador está abierto: cerralo." : "";
+    return {
+      ok: false,
+      memoria: true,
+      texto: `Todavía no alcanza la memoria: hay ${miles(libre)} MB libres y la voz necesita ${miles(necesaria)} MB (faltan ${miles(necesaria - libre)}).${navegador} Cerrá los programas pesados y tocá de nuevo.`,
+    };
+  }
+  const elegido = lista.find((v) => v.fecha === fecha) || lista[0];
+  forzarVoz();
+  try {
+    await avisarN8n({ fecha: elegido.fecha, estado: "rehacer", actualizado: ahoraTexto(), nota: "Hacer ahora (Telegram): se arma con voz" });
+  } catch (e) {
+    soltarForzado();
+    return { ok: false, texto: `No pude avisarle a n8n (${e.message}). Fijate que esté andando y tocá de nuevo.` };
+  }
+  vigilarPedido();
+  log(`Telegram: hacer ahora (${elegido.fecha}${lista.length > 1 ? `; esperan ${lista.length}` : ""})`);
+  return { ok: true, texto: "🎬 Arranco. Mientras se arma, no abras programas pesados." };
 }
 
 export async function enviarRevision({ fecha, producto, ruta, caption, avisos = [], rehecho = false, prueba = false, frasesVoz = null }) {
@@ -162,6 +259,26 @@ async function procesarBoton(cq, alDecidir) {
   const miChat = String(CONFIG.telegram.chat);
   const chat = String(cq.message?.chat?.id ?? "");
   const [codigo, fecha] = String(cq.data || "").split("|");
+  if (codigo === "ha") {
+    if (chat !== miChat) {
+      await api("answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
+      return;
+    }
+    const r = await pedirHacerAhora({ fecha: fecha || "" });
+    await api("answerCallbackQuery", {
+      callback_query_id: cq.id,
+      text: r.ok ? "🎬 Arranco" : r.memoria ? "Falta memoria: mirá el mensaje" : r.texto.slice(0, 190),
+    }).catch(() => {});
+    if (r.ok || r.listo) {
+      await api("editMessageReplyMarkup", {
+        chat_id: cq.message.chat.id,
+        message_id: cq.message.message_id,
+        reply_markup: { inline_keyboard: [[{ text: r.ok ? "🎬 Armando con voz…" : "✅ Ya no espera", callback_data: "nada|x" }]] },
+      }).catch(() => {});
+    }
+    if (r.memoria) await enviarConBoton(r.texto, botonHacer(fecha || "")).catch(() => {});
+    return;
+  }
   if (chat === miChat && ["pk", "pr"].includes(codigo)) {
     await api("answerCallbackQuery", { callback_query_id: cq.id, text: "Es un video de prueba: no cambia la planilla 👍" }).catch(() => {});
     await api("editMessageReplyMarkup", {
@@ -178,6 +295,12 @@ async function procesarBoton(cq, alDecidir) {
   const estado = codigo === "ok" ? "aprobado" : "rehacer";
   // Con voz y VOZ_HORARIO, fuera del horario solo se rehacen al toque los videos urgentes; el resto, en el horario de la voz.
   const deNoche = estado === "rehacer" && soloUrgentes() && fecha > sumarDias(fechaLocal(), CONFIG.voz.urgenteDias);
+  try {
+    if (deNoche) anotarEspera({ fecha, motivo: "pediste rehacerlo fuera del horario de la voz" });
+    else if (estado === "aprobado") sacarDeEspera(fecha);
+  } catch (e) {
+    log(`No pude anotar el video del ${fecha} en los que esperan la voz: ${e.message}`);
+  }
   await api("answerCallbackQuery", {
     callback_query_id: cq.id,
     text:
@@ -193,6 +316,8 @@ async function procesarBoton(cq, alDecidir) {
     reply_markup: {
       inline_keyboard: [
         [{ text: estado === "aprobado" ? "✅ Aprobado" : deNoche ? "🔁 Se rehace con la voz" : "🔁 Rehaciendo…", callback_data: "nada|x" }],
+        // Si el dueño cierra los programas, lo puede rehacer ya, con voz, sin esperar la noche.
+        ...(deNoche ? [[botonHacer(fecha, "🎬 Rehacerlo ahora")]] : []),
       ],
     },
   }).catch(() => {});
@@ -218,6 +343,19 @@ async function procesarBoton(cq, alDecidir) {
 async function procesarMensaje(m) {
   if (m?.text) {
     const texto = m.text.trim().toLowerCase();
+    if (/^\/hacer(@\w+)?$/.test(texto.split(/\s/)[0]) || ["hacer", "hacer ahora"].includes(texto)) {
+      // Solo desde el chat de alguna marca; con varias, cada marca del chat contesta lo suyo.
+      const chat = String(m.chat?.id ?? "");
+      for (const id of nombresDeMarcas()) {
+        await conMarca(id, async () => {
+          if (!telegramConfigurado() || String(CONFIG.telegram.chat) !== chat) return;
+          const r = await pedirHacerAhora();
+          if (r.memoria) await enviarConBoton(r.texto, botonHacer("")).catch(() => {});
+          else await enviarTexto(r.texto).catch(() => {});
+        }).catch((e) => log(`Telegram (/hacer, ${id}): ${e.message}`));
+      }
+      return;
+    }
     if (texto.startsWith("/start") || texto.startsWith("/id")) {
       // El ID del chat no es secreto (sin el token no sirve): queda en el log para cargarlo en el .env.
       log(`Telegram: ${texto.split(/\s/)[0]} desde el chat ${m.chat.id}${m.from?.username ? ` (@${m.from.username})` : ""}`);
@@ -237,6 +375,20 @@ export async function iniciarEscucha(alDecidir) {
   await fs.mkdir(datosDelBot(), { recursive: true });
   setInterval(() => reintentarPendientes().catch(() => {}), 60000).unref();
   let { offset = 0 } = await leerJson(ESTADO(), {});
+  // El menú del bot: /hacer (si alguna marca usa voz) y /id.
+  const algunaConVoz = nombresDeMarcas().some((id) => {
+    try {
+      return conMarca(id, () => vozActiva());
+    } catch {
+      return false;
+    }
+  });
+  api("setMyCommands", {
+    commands: [
+      ...(algunaConVoz ? [{ command: "hacer", description: "Armar ya, con voz, los videos que esperan" }] : []),
+      { command: "id", description: "Ver el número de este chat" },
+    ],
+  }).catch((e) => log(`Telegram: no pude armar el menú del bot (${e.message})`));
   log("Escuchando los botones de Telegram…");
   while (escuchando) {
     try {
