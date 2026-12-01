@@ -10,7 +10,8 @@ import { TUTEO, extraerJson, llamarIA, menciona, modoTextos, nombreIA, reglasExt
 import { sinEmojis } from "./util.mjs";
 
 // Cada frase tiene que entrar en unos 4,5 s de voz.
-export const VOZ_LIMITES = { palabras: 11, hablado: 62 };
+// Y no menos de 6 palabras cuando las escribe la IA: con menos suenan tipo telegrama.
+export const VOZ_LIMITES = { palabras: 11, hablado: 62, minimo: 6 };
 
 /** Lo que se lee en cada pantalla del video: va en el pedido a la IA y sirve para controlar los números. */
 export function pantallasDelVideo(textos, { precio = null, linea = {} } = {}) {
@@ -85,6 +86,19 @@ export function controlarFrases(frases, pantallas, { mostrarPrecio = false, line
   return [...new Set(problemas)];
 }
 
+/** Solo para las frases de la IA: las cortitas o con títulos ("Precio:") suenan tipo telegrama. */
+export function frasesCortas(frases) {
+  const problemas = [];
+  (frases || []).forEach((f, i) => {
+    const palabras = cuentaPalabras(f);
+    if (palabras && palabras < VOZ_LIMITES.minimo) {
+      problemas.push(`la frase ${i + 1} es muy corta, tipo telegrama: decila completa, con verbo, como la diría un vendedor (de ${VOZ_LIMITES.minimo} a 10 palabras)`);
+    }
+    if (/:/.test(f)) problemas.push(`la frase ${i + 1} tiene dos puntos: decila como se habla, sin títulos como "Precio:"`);
+  });
+  return problemas;
+}
+
 const conPunto = (s) => {
   const t = String(s || "").trim();
   if (!t) return "";
@@ -110,10 +124,9 @@ export function frasesDePlantilla(textos, pantallas, precio = null) {
     titulo2,
   ]);
   const titulo3 = conPunto(textos.p3_titulo);
-  const f3 = elegir([
-    pantallas[2]?.boton === "WhatsApp" ? `${titulo3} Escribinos por WhatsApp` : `${titulo3} ${conPunto(textos.p3_sub)}`,
-    titulo3,
-  ]);
+  const cierre = String(textos.p3_titulo || "").trim();
+  const conWhatsapp = /\?$/.test(cierre) ? `${titulo3} Escribinos por WhatsApp` : `${cierre.replace(/[.…]+$/, "")}, escribinos por WhatsApp`;
+  const f3 = elegir([pantallas[2]?.boton === "WhatsApp" ? conWhatsapp : `${titulo3} ${conPunto(textos.p3_sub)}`, titulo3]);
   return f1 && f2 && f3 ? [f1, f2, f3] : null;
 }
 
@@ -155,16 +168,25 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
     pantalla_2: pantallas[1],
     pantalla_3: pantallas[2],
   };
-  const mensajes = [{ role: "user", content: JSON.stringify(pedido, null, 2) }];
+  const pedidoTexto = JSON.stringify(pedido, null, 2);
+  let mensajes = [{ role: "user", content: pedidoTexto }];
   let ultimos = [];
-  for (let intento = 1; intento <= 2; intento++) {
+  const usados = []; // modelos que escribieron en los intentos 1 y 2
+  const evitar = []; // desde el intento 3: si no cumplieron las reglas, escribe uno de otra familia, desde cero
+  for (let intento = 1; intento <= 4; intento++) {
+    if (intento === 3) {
+      if (modoTextos() !== "gemini" || !usados.length) break;
+      evitar.push(...usados);
+      mensajes = [{ role: "user", content: pedidoTexto }];
+    }
     let respuesta;
+    let llamada;
     try {
-      const llamada = await llamarIA(system, mensajes);
+      llamada = await llamarIA(system, mensajes, evitar.length ? { evitar } : {});
       respuesta = llamada.texto;
-      // Si la escribió un modelo de reserva (el de siempre estaba saturado), queda dicho en el aviso.
-      if (llamada.reserva && !avisos.some((a) => a.startsWith("Voz con "))) avisos.push(`Voz con ${llamada.modelo}.`);
+      if (!evitar.length && llamada.modelo && !usados.includes(llamada.modelo)) usados.push(llamada.modelo);
     } catch (e) {
+      if (evitar.length) break; // no hay otro modelo que ande: salen de las pantallas
       avisos.push(`${nombreIA()} no escribió la voz (${e.message}); la armé con los textos de las pantallas.`);
       return desdeLasPantallas();
     }
@@ -176,9 +198,15 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
       mensajes.push({ role: "assistant", content: respuesta }, { role: "user", content: "Respondé solo con el objeto JSON pedido." });
       continue;
     }
-    const frases = (Array.isArray(crudo.voz) ? crudo.voz : []).map((f) => sinEmojis(String(f ?? "")).replace(/\s+/g, " ").trim());
-    const problemas = controlarFrases(frases, pantallas, ctx);
-    if (!problemas.length) return { frases, origen: modoTextos(), avisos, pantallas };
+    // Con punto final: sin él, la voz termina la frase en el aire y suena cortada.
+    const frases = (Array.isArray(crudo.voz) ? crudo.voz : []).map((f) => conPunto(sinEmojis(String(f ?? "")).replace(/\s+/g, " ").trim()));
+    const problemas = [...controlarFrases(frases, pantallas, ctx), ...frasesCortas(frases)];
+    if (!problemas.length) {
+      // Si la escribió un modelo de reserva (el de siempre no anduvo o no cumplió las reglas), queda dicho en el aviso.
+      if (evitar.length) avisos.push(`Voz con ${llamada.modelo}: las frases de ${evitar[0]} no pasaron el control.`);
+      else if (llamada.reserva) avisos.push(`Voz con ${llamada.modelo}.`);
+      return { frases, origen: modoTextos(), avisos, pantallas };
+    }
     ultimos = problemas;
     mensajes.push(
       { role: "assistant", content: respuesta },

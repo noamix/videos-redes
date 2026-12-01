@@ -378,7 +378,7 @@ function correrNode(script, args = [], { entrada = "", env = {}, timeoutMs = 180
 const { CONFIG, RUTAS, refrescarNegocio, conMarca, nombresDeMarcas } = await import("../motor/config.mjs");
 RUTAS.lineas = path.join(TMP, "lineas.json");
 const { planificar, publicarPendientes, generar } = await import("../motor/flujo.mjs");
-const { controlar, escribirTextos, modoTextos, GEMINI_RESPALDO, modelosGemini, reiniciarGemini } = await import("../motor/textos.mjs");
+const { controlar, escribirTextos, modoTextos, GEMINI_RESPALDO, modelosGemini, reiniciarGemini, TUTEO } = await import("../motor/textos.mjs");
 const { textosDePlantilla } = await import("../motor/plantillas.mjs");
 const { analizarPagina } = await import("../motor/pagina.mjs");
 const { armarPrecio } = await import("../motor/precio.mjs");
@@ -491,18 +491,18 @@ await probar("Gemini", async () => {
 // ---------- 6b. Gemini saturado: modelos de reserva ----------
 await probar("Gemini de reserva", async () => {
   const datos = { fecha: hoy, producto: "Taza de cerámica 350 ml x6 unid", lineaClave: "tazas", linea: LINEAS.tazas, informacion: "Taza de cerámica blanca de 350 ml", detalles: "", precio: "", mostrarPrecio: false };
-  const [reserva1, reserva2, gemma1] = GEMINI_RESPALDO;
+  const [gemma31, lite35, gemma26] = GEMINI_RESPALDO;
   const modelos = (desde) => estado.gemini.slice(desde).map((x) => x.modelo).join();
-  ver("La reserva es gratis con la misma clave: Flash-Lite y Gemma", /flash-lite/.test(reserva1) && /flash-lite/.test(reserva2) && /^gemma-/.test(gemma1));
+  ver("La reserva es gratis con la misma clave: primero Gemma 4 31B, después Flash-Lite", /^gemma-4-31b/.test(gemma31) && /flash-lite/.test(lite35) && /^gemma-/.test(gemma26) && /flash-lite/.test(GEMINI_RESPALDO[3]));
 
   reiniciarGemini();
   let antes = estado.gemini.length;
   estado.geminiFallas["gemini-de-prueba"] = [503, 503];
   const r1 = await escribirTextos(datos);
   ver(
-    "Gemini saturado (503): reintenta una vez y escribe el primero de reserva, con aviso",
-    r1.origen === "gemini" && r1.textos.p1 === TEXTOS_BUENOS.p1 && modelos(antes) === ["gemini-de-prueba", "gemini-de-prueba", reserva1].join() &&
-      r1.avisos.includes(`Textos con ${reserva1}: gemini-de-prueba estaba saturado.`),
+    "Gemini saturado (503): reintenta una vez y escribe el primero de reserva (sin lo que piensa), con aviso",
+    r1.origen === "gemini" && r1.textos.p1 === TEXTOS_BUENOS.p1 && modelos(antes) === ["gemini-de-prueba", "gemini-de-prueba", gemma31].join() &&
+      r1.avisos.includes(`Textos con ${gemma31}: gemini-de-prueba estaba saturado.`),
     JSON.stringify({ modelos: modelos(antes), avisos: r1.avisos }),
   );
 
@@ -510,63 +510,89 @@ await probar("Gemini de reserva", async () => {
   const r2 = await escribirTextos(datos);
   ver(
     "Durante un rato el saturado va al final: el próximo pedido arranca por el de reserva",
-    modelos(antes) === reserva1 && r2.avisos.includes(`Textos con ${reserva1}: gemini-de-prueba estaba saturado.`),
+    modelos(antes) === gemma31 && r2.avisos.includes(`Textos con ${gemma31}: gemini-de-prueba estaba saturado.`),
     JSON.stringify({ modelos: modelos(antes), avisos: r2.avisos }),
   );
 
   reiniciarGemini();
   antes = estado.gemini.length;
   estado.geminiFallas["gemini-de-prueba"] = [429];
-  estado.geminiFallas[reserva1] = [503, 503];
-  estado.geminiFallas[reserva2] = [{ status: 429, message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0" }];
-  estado.geminiSinInstrucciones.add(gemma1);
+  estado.geminiFallas[gemma31] = [503, 503];
+  estado.geminiFallas[lite35] = [{ status: 429, message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0" }];
+  estado.geminiSinInstrucciones.add(gemma26);
   const r3 = await escribirTextos(datos);
   const ultimo = estado.gemini.at(-1)?.datos;
   ver(
-    "Sin cupo (429), saturado o sin plan gratis: sigue con los de reserva hasta Gemma",
-    r3.origen === "gemini" && r3.textos.p1 === TEXTOS_BUENOS.p1 && modelos(antes) === ["gemini-de-prueba", reserva1, reserva1, reserva2, gemma1, gemma1].join(),
+    "Sin cupo (429), saturado o sin plan gratis: sigue con los de reserva",
+    r3.origen === "gemini" && r3.textos.p1 === TEXTOS_BUENOS.p1 && modelos(antes) === ["gemini-de-prueba", gemma31, gemma31, lite35, gemma26, gemma26].join(),
     JSON.stringify(modelos(antes)),
   );
   ver(
-    "Si Gemma no acepta instrucciones aparte, van al principio del pedido (y se saltea lo que piensa)",
-    !ultimo?.systemInstruction && !ultimo?.generationConfig?.responseMimeType && /MARCA DE PRUEBA/.test(ultimo?.contents?.[0]?.parts?.[0]?.text || "") && r3.avisos.includes(`Textos con ${gemma1}: gemini-de-prueba se quedó sin cupo.`),
+    "Si un modelo no acepta instrucciones aparte, van al principio del pedido",
+    !ultimo?.systemInstruction && !ultimo?.generationConfig?.responseMimeType && /MARCA DE PRUEBA/.test(ultimo?.contents?.[0]?.parts?.[0]?.text || "") && r3.avisos.includes(`Textos con ${gemma26}: gemini-de-prueba se quedó sin cupo.`),
     JSON.stringify(r3.avisos),
   );
   estado.geminiSinInstrucciones.clear();
 
+  // A Flash-Lite se le pide que piense; si no lo acepta, va sin eso.
+  reiniciarGemini();
+  CONFIG.gemini.respaldo = [lite35];
+  antes = estado.gemini.length;
+  estado.geminiFallas["gemini-de-prueba"] = [503, 503];
+  estado.geminiFallas[lite35] = [{ status: 400, message: 'Invalid JSON payload received. Unknown name "thinkingLevel"' }];
+  const r4 = await escribirTextos(datos);
+  const pedidosLite = estado.gemini.slice(antes).filter((x) => x.modelo === lite35).map((x) => x.datos.generationConfig);
+  ver(
+    "A Flash-Lite le pide que piense (medium) y, si no lo acepta, vuelve a pedir sin eso",
+    r4.origen === "gemini" && pedidosLite.length === 2 && pedidosLite[0]?.thinkingConfig?.thinkingLevel === "medium" && !pedidosLite[1]?.thinkingConfig,
+    JSON.stringify(pedidosLite),
+  );
+  CONFIG.gemini.respaldo = [];
+
   reiniciarGemini();
   for (const mod of modelosGemini()) estado.geminiFallas[mod] = [503, 503];
-  const r4 = await escribirTextos(datos);
+  const r5 = await escribirTextos(datos);
   ver(
     "Si están todos saturados, salen las plantillas y el aviso dice qué pasó, corto y en castellano",
-    r4.origen !== "gemini" && r4.avisos.some((a) => /probé 5 modelo\(s\) y ninguno anduvo: gemini-de-prueba estaba saturado/.test(a)),
-    JSON.stringify(r4.avisos),
+    r5.origen !== "gemini" && r5.avisos.some((a) => /probé 5 modelo\(s\) y ninguno anduvo: gemini-de-prueba estaba saturado/.test(a)),
+    JSON.stringify(r5.avisos),
   );
 
   reiniciarGemini();
   const base = CONFIG.gemini.base;
   CONFIG.gemini.base = "http://127.0.0.1:9";
   const t0 = Date.now();
-  const r5 = await escribirTextos(datos);
+  const r6 = await escribirTextos(datos);
   CONFIG.gemini.base = base;
-  ver("Sin internet no pierde tiempo probando los demás modelos", r5.origen !== "gemini" && Date.now() - t0 < 5000 && r5.avisos.some((a) => /No pude conectar/.test(a)), JSON.stringify(r5.avisos));
+  ver("Sin internet no pierde tiempo probando los demás modelos", r6.origen !== "gemini" && Date.now() - t0 < 5000 && r6.avisos.some((a) => /No pude conectar/.test(a)), JSON.stringify(r6.avisos));
 
   CONFIG.gemini.respaldo = ["otro-de-prueba"];
   ver("GEMINI_RESPALDO en el .env cambia la lista de reserva", modelosGemini().join() === "gemini-de-prueba,otro-de-prueba", modelosGemini().join());
   CONFIG.gemini.respaldo = [];
 
-  antes = estado.gemini.length;
+  reiniciarGemini();
   estado.geminiFallas["gemini-de-prueba"] = [404];
-  const r6 = await escribirTextos(datos);
+  const r7 = await escribirTextos(datos);
   antes = estado.gemini.length;
   await escribirTextos(datos);
   ver(
     "Si el modelo configurado no existe, se queda con el que anduvo (no es saturación pasajera)",
-    r6.avisos.includes(`Textos con ${reserva1}: gemini-de-prueba no anda con esta clave.`) && modelos(antes) === reserva1,
-    JSON.stringify({ avisos: r6.avisos, modelos: modelos(antes) }),
+    r7.avisos.includes(`Textos con ${gemma31}: gemini-de-prueba no anda con esta clave.`) && modelos(antes) === gemma31,
+    JSON.stringify({ avisos: r7.avisos, modelos: modelos(antes) }),
+  );
+
+  // Si el modelo no cumple las reglas dos veces, escribe uno de otra familia, desde cero, antes que las plantillas.
+  reiniciarGemini();
+  antes = estado.gemini.length;
+  estado.geminiRespuestas.push(JSON.stringify({ ...TEXTOS_BUENOS, caption: "Somos de Córdoba" }), JSON.stringify({ ...TEXTOS_BUENOS, caption: "Llegamos desde Córdoba" }));
+  const r8 = await escribirTextos(datos);
+  ver(
+    "Si los textos no pasan el control dos veces, los escribe un modelo de otra familia (no las plantillas)",
+    r8.origen === "gemini" && !/C[oó]rdoba/.test(r8.textos.caption) && modelos(antes) === ["gemini-de-prueba", "gemini-de-prueba", gemma31].join() && r8.avisos.some((a) => a.startsWith(`Textos con ${gemma31}: los de gemini-de-prueba no pasaron el control (menciona`)),
+    JSON.stringify({ modelos: modelos(antes), avisos: r8.avisos }),
   );
   reiniciarGemini();
-  ver("No quedan fallas pendientes en el servidor falso", Object.values(estado.geminiFallas).every((x) => !x.length));
+  ver("No quedan fallas pendientes en el servidor falso", Object.values(estado.geminiFallas).every((x) => !x.length) && !estado.geminiRespuestas.length);
 });
 
 // ---------- 7. Instagram ----------
@@ -1344,6 +1370,7 @@ await probar("voz: frases", async () => {
   const pant = fr.pantallasDelVideo(textos, { linea });
   const f = fr.frasesDePlantilla(textos, pant);
   ver("Sin IA, las frases salen de los textos de las pantallas y pasan el control", f?.length === 3 && fr.controlarFrases(f, pant, { linea }).length === 0 && /WhatsApp/.test(f[2]), JSON.stringify(f));
+  ver("Sin IA, el cierre va con coma, que suena menos cortado: «Pedilas hoy, escribinos por WhatsApp.»", f?.[2] === "Pedilas hoy, escribinos por WhatsApp.", JSON.stringify(f));
   const control = (frases) => fr.controlarFrases(frases, pant, { linea });
   ver("Un número que no está en su pantalla no pasa", control(["Tu café en la taza justa.", "Capacidad de 500 ml.", "Pedilas hoy."]).some((x) => x.includes("500")));
   ver("Palabras prohibidas del negocio y de la línea", control(["Llegan desde Córdoba.", "La taza más barata.", "Pedilas hoy."]).filter((x) => /menciona/.test(x)).length === 2);
@@ -1360,7 +1387,7 @@ await probar("voz: frases", async () => {
     con === "Tazas de 350 ml.\nMirá la web.\n🎙️ Voz generada con IA.\n\n#tazas #cafe" && fr.captionConAviso(con, true) === con && fr.captionConAviso(con, false) === caption,
     con,
   );
-  estado.geminiRespuestas.push(JSON.stringify({ voz: ["Tu café, en la taza justa.", "Tazas de cerámica de 350 ml.", "Pedilas hoy por WhatsApp."] }));
+  estado.geminiRespuestas.push(JSON.stringify({ voz: ["Tu café, en la taza justa.", "Tazas de cerámica de 350 ml.", "Pedilas hoy mismo, escribinos por WhatsApp."] }));
   const ia = await fr.escribirFrases({ textos, linea, producto: "Taza" });
   const pedidoIa = estado.gemini.at(-1)?.datos?.systemInstruction?.parts?.[0]?.text || "";
   ver("Con IA: las frases las escribe Gemini, con las reglas del negocio", ia.origen === "gemini" && ia.frases?.[1] === "Tazas de cerámica de 350 ml." && pedidoIa.includes("MARCA DE PRUEBA") && pedidoIa.includes("Córdoba") && !/\{[A-Z_]+\}/.test(pedidoIa), JSON.stringify(ia));
@@ -1378,10 +1405,27 @@ await probar("voz: frases", async () => {
   );
   reiniciarGemini();
   estado.geminiFallas["gemini-de-prueba"] = [503, 503];
-  estado.geminiRespuestas.push(JSON.stringify({ voz: ["Tu café, en la taza justa.", "Tazas de cerámica de 350 ml.", "Pedilas hoy por WhatsApp."] }));
+  estado.geminiRespuestas.push(JSON.stringify({ voz: ["Tu café, en la taza justa.", "Tazas de cerámica de 350 ml.", "Pedilas hoy mismo, escribinos por WhatsApp."] }));
   const reserva = await fr.escribirFrases({ textos, linea, producto: "Taza" });
   ver("Si Gemini está saturado, la voz la escribe uno de reserva y lo dice", reserva.origen === "gemini" && reserva.avisos.includes(`Voz con ${GEMINI_RESPALDO[0]}.`), JSON.stringify(reserva.avisos));
   reiniciarGemini();
+  const cortas = fr.frasesCortas(["Armá melamina sin ayuda.", "Precio: $8.700, el kit completo de escuadras.", "Pedilo ya por WhatsApp."]);
+  ver("Las frases cortitas o con títulos («Precio:») no pasan: suenan tipo telegrama", cortas.length === 3 && /tipo telegrama/.test(cortas[0]) && /dos puntos/.test(cortas[1]), JSON.stringify(cortas));
+  const telegrama = JSON.stringify({ voz: ["Armá tazas sin vueltas", "Llevá 350 ml", "Pedilas ya por WhatsApp"] });
+  estado.geminiRespuestas.push(telegrama, telegrama, JSON.stringify({ voz: ["Tu café de cada mañana, en la taza justa", "Es de cerámica y le entran 350 ml", "Pedilas hoy mismo y escribinos por WhatsApp"] }));
+  const antesVoz = estado.gemini.length;
+  const otra = await fr.escribirFrases({ textos, linea, producto: "Taza" });
+  ver(
+    "Si la voz sale tipo telegrama dos veces, la escribe un modelo de otra familia, con punto final",
+    otra.origen === "gemini" && otra.frases?.every((x) => x.endsWith(".")) && estado.gemini.slice(antesVoz).map((x) => x.modelo).join() === ["gemini-de-prueba", "gemini-de-prueba", GEMINI_RESPALDO[0]].join() &&
+      otra.avisos.includes(`Voz con ${GEMINI_RESPALDO[0]}: las frases de gemini-de-prueba no pasaron el control.`),
+    JSON.stringify(otra),
+  );
+  reiniciarGemini();
+  ver(
+    "El control de voseo atrapa más formas de tú (trabajas, pídelo, llévate) y no las de vos",
+    ["Firme mientras trabajas.", "Pídelo hoy.", "Llévate el kit."].every((x) => TUTEO.test(x)) && !["Firme mientras trabajás.", "Pedilo hoy.", "Llevate el kit.", "Usás menos espacio."].some((x) => TUTEO.test(x)),
+  );
 });
 
 await probar("voz: dónde entra cada frase", async () => {

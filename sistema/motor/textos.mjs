@@ -83,8 +83,10 @@ export function aplanar(r, linea) {
   };
 }
 
-// Formas de "tú" que no se pueden confundir con otra cosa (el sistema escribe con voseo).
-export const TUTEO = /\b(tienes|puedes|quieres|necesitas|eres|sabes|vendes|buscas|pides|elige|pide|haz|descubre|aprovecha|encuentra|consigue)\b/i;
+// Formas de "tú" que no se pueden confundir con otra cosa (el sistema escribe con voseo). Con voseo llevan tilde
+// (trabajás, usás) o cambian (pedilo, llevate, escribinos), así que estas solo aparecen si se escapó el tuteo.
+export const TUTEO =
+  /(?<!\p{L})(tienes|puedes|quieres|necesitas|eres|sabes|vendes|buscas|pides|elige|pide|haz|descubre|aprovecha|encuentra|consigue|trabajas|usas|llevas|ahorras|organizas|cuidas|disfrutas|decoras|ordenas|proteges|imprimes|pídel[oa]s?|llév(?:ate|al[oa]s?)|escríbenos|cómpral[oa]s?|consíguel[oa]s?|aprovéchal[oa]s?|encárgal[oa]s?|elígel[oa]s?|míral[oa]s?|úsal[oa]s?|ármal[oa]s?|regálal[oa]s?|pruébal[oa]s?|descúbrel[oa]s?)(?!\p{L})/iu;
 
 // Devuelve la lista de problemas (vacía si está todo bien).
 export function controlar(t, { mostrarPrecio, lineaClave }) {
@@ -162,9 +164,10 @@ async function llamarClaude(system, mensajes) {
 
 // ---------- Gemini (plan gratis de la API de Google) ----------
 // Si el modelo configurado no anda (saturado, sin cupo, dado de baja), prueba los de reserva en orden. Todos son
-// gratis con la misma clave y cada uno tiene su propio cupo. Gemma corre aparte de Gemini: cuando Gemini se satura,
-// Gemma suele andar. GEMINI_RESPALDO en el .env cambia la lista (separada por comas).
-export const GEMINI_RESPALDO = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+// gratis con la misma clave y cada uno tiene su propio cupo. Primero Gemma 4 31B, que piensa antes de escribir y corre
+// aparte de Gemini (cuando Gemini se satura, suele andar); después Flash-Lite, al que se le pide que piense (por su
+// cuenta escribe tipo telegrama). GEMINI_RESPALDO en el .env cambia la lista (separada por comas).
+export const GEMINI_RESPALDO = ["gemma-4-31b-it", "gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-3.1-flash-lite"];
 // Un modelo saturado o sin cupo pasa al final de la lista durante este rato; después se lo vuelve a probar primero.
 export const MINUTOS_SATURADO = 10;
 // Tope para probar modelos en un mismo pedido: después de esto salen las plantillas.
@@ -174,6 +177,9 @@ const saturados = new Map(); // modelo → { hasta (ms), dice }: mientras tanto 
 const DICE = { modelo: "no anda con esta clave", saturado: "estaba saturado", otro: "respondió mal" };
 const queLePaso = (f) => (f.sinCupo ? "se quedó sin cupo" : DICE[f.tipo] || DICE.saturado);
 const esperaReintento = () => Math.max(0, Number(process.env.GEMINI_ESPERA_MS ?? 4000));
+
+/** Familia de un modelo: si una no cumple las reglas, se prueba otra (no otro modelo parecido). */
+export const familiaDe = (m) => (/^gemma/i.test(m) ? "gemma" : /flash-lite/i.test(m) ? "flash-lite" : /flash/i.test(m) ? "flash" : String(m));
 
 /** Los modelos que se prueban, en orden: el que anda, el configurado y los de reserva. */
 export function modelosGemini() {
@@ -203,10 +209,13 @@ function errorDeModelo(estado, mensaje) {
 const pideFormatoSimple = (estado, mensaje) =>
   estado === 400 && /not enabled|not supported|unsupported/i.test(mensaje) && /json|mime|instruction/i.test(mensaje);
 
-function cuerpoGemini(system, mensajes, simple) {
+function cuerpoGemini(system, mensajes, simple, pensar = false) {
   const contents = mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   if (!simple) {
-    return { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192 } };
+    const generationConfig = { responseMimeType: "application/json", maxOutputTokens: 8192 };
+    // Flash-Lite por su cuenta casi no piensa y escribe tipo telegrama: se le pide un poco más.
+    if (pensar) generationConfig.thinkingConfig = { thinkingLevel: "medium" };
+    return { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig };
   }
   const [primero, ...resto] = contents;
   return {
@@ -225,14 +234,15 @@ const conTipo = (error, tipo) => Object.assign(error, { tipo });
 async function pedirGemini(modelo, system, mensajes) {
   const url = `${CONFIG.gemini.base}/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
   let simple = false;
+  let pensar = /flash-lite/i.test(modelo);
   let reintentado = false;
   let ultimo;
-  for (let intento = 1; intento <= 3; intento++) {
+  for (let intento = 1; intento <= 4; intento++) {
     let r;
     try {
       r = await traer(
         url,
-        { method: "POST", headers: { "x-goog-api-key": CONFIG.gemini.key, "content-type": "application/json" }, body: JSON.stringify(cuerpoGemini(system, mensajes, simple)) },
+        { method: "POST", headers: { "x-goog-api-key": CONFIG.gemini.key, "content-type": "application/json" }, body: JSON.stringify(cuerpoGemini(system, mensajes, simple, pensar)) },
         90000,
       );
     } catch (e) {
@@ -254,6 +264,11 @@ async function pedirGemini(modelo, system, mensajes) {
     }
     const mensaje = String(datos?.error?.message || "sin detalle");
     ultimo = new Error(`Gemini (${modelo}) respondió ${r.status}: ${mensaje.slice(0, 300)}`);
+    // Si el modelo no acepta el pedido de pensar, va sin eso.
+    if (pensar && r.status === 400 && /thinking/i.test(mensaje)) {
+      pensar = false;
+      continue;
+    }
     if (!simple && pideFormatoSimple(r.status, mensaje)) {
       simple = true;
       continue;
@@ -275,12 +290,15 @@ async function pedirGemini(modelo, system, mensajes) {
 /**
  * Le pide el texto al primer modelo que ande. Devuelve { texto, modelo, fallas, reserva }:
  * reserva = { preferido, tipo, dice } cuando respondió uno de reserva porque el de siempre no anduvo.
+ * Con evitar (modelos cuyo texto no pasó el control), solo prueba modelos de otras familias.
  */
-async function llamarGemini(system, mensajes) {
+async function llamarGemini(system, mensajes, { evitar = [] } = {}) {
   const inicio = Date.now();
   const preferido = modeloGeminiQueAnda || CONFIG.gemini.modelo;
   const enfriando = (m) => (saturados.get(m)?.hasta || 0) > inicio;
-  const todos = modelosGemini();
+  const fuera = new Set(evitar.map(familiaDe));
+  const todos = modelosGemini().filter((m) => !fuera.has(familiaDe(m)));
+  if (!todos.length) throw new Error("no queda otro modelo para probar");
   const orden = [...todos.filter((m) => !enfriando(m)), ...todos.filter(enfriando)];
   const fallas = [];
   for (const modelo of orden) {
@@ -294,7 +312,7 @@ async function llamarGemini(system, mensajes) {
         log(`Gemini: el modelo ${preferido} no anda con esta clave; uso ${modelo}. Conviene poner GEMINI_MODELO=${modelo} en el .env.`);
       }
       if (fallas.length) log(`Gemini: ${fallas.map((f) => `${f.modelo} ${queLePaso(f)}`).join(", ")}; respondió ${modelo}.`);
-      if (modelo === preferido) return { texto, modelo, fallas, reserva: null };
+      if (modelo === preferido || evitar.length) return { texto, modelo, fallas, reserva: null };
       // Si al preferido no se lo probó, es porque hace un rato estaba saturado o sin cupo.
       const falla = fallas.find((f) => f.modelo === preferido);
       const reserva = falla ? { preferido, tipo: falla.tipo, dice: queLePaso(falla) } : { preferido, tipo: "saturado", dice: saturados.get(preferido)?.dice || DICE.saturado };
@@ -332,10 +350,10 @@ export function modoTextos() {
 }
 
 /** Le pide un texto a la IA configurada (Gemini o Claude). Lo usan también las frases de la voz. */
-export async function llamarIA(system, mensajes) {
+export async function llamarIA(system, mensajes, opciones = {}) {
   const modo = modoTextos();
   if (!PROVEEDORES[modo]) throw new Error("no hay IA configurada");
-  return PROVEEDORES[modo].llamar(system, mensajes);
+  return PROVEEDORES[modo].llamar(system, mensajes, opciones);
 }
 
 export function nombreIA() {
@@ -395,17 +413,30 @@ export async function escribirTextos(datos) {
     pedido.pedido_especial = "Hacé una versión claramente distinta a los textos anteriores (otro gancho y otro cierre).";
   }
   const system = promptSistema();
-  const mensajes = [{ role: "user", content: JSON.stringify(pedido, null, 2) }];
+  const pedidoTexto = JSON.stringify(pedido, null, 2);
+  let mensajes = [{ role: "user", content: pedidoTexto }];
   let ultimoTextos = null;
   let ultimosProblemas = [];
-  for (let intento = 1; intento <= 2; intento++) {
+  const usados = []; // modelos que escribieron en los intentos 1 y 2
+  const evitar = []; // desde el intento 3: si no cumplieron las reglas, escribe uno de otra familia, desde cero
+  let motivo = "";
+  for (let intento = 1; intento <= 4; intento++) {
+    if (intento === 3) {
+      if (modo !== "gemini" || !usados.length || (ultimoTextos && soloLargo(ultimosProblemas))) break;
+      evitar.push(...usados);
+      motivo = ultimosProblemas.slice(0, 2).join("; ");
+      mensajes = [{ role: "user", content: pedidoTexto }];
+    }
     let respuesta;
+    let llamada;
     try {
-      const llamada = await proveedor.llamar(system, mensajes);
+      llamada = await proveedor.llamar(system, mensajes, evitar.length ? { evitar } : {});
       respuesta = llamada.texto;
-      const nota = notaDeReserva(llamada, "Textos");
+      const nota = evitar.length ? "" : notaDeReserva(llamada, "Textos");
       if (nota && !avisos.includes(`${nota}.`)) avisos.push(`${nota}.`);
+      if (!evitar.length && llamada.modelo && !usados.includes(llamada.modelo)) usados.push(llamada.modelo);
     } catch (e) {
+      if (evitar.length) break; // no hay otro modelo que ande: sigue con lo de antes
       avisos.push(`${proveedor.nombre} no respondió (${e.message}); usé las plantillas.`);
       return desdePlantillas(datos, avisos);
     }
@@ -419,7 +450,10 @@ export async function escribirTextos(datos) {
     }
     const textos = aplanar(crudo, datos.linea);
     const problemas = controlar(textos, ctx);
-    if (!problemas.length) return { textos, avisos, origen: modo };
+    if (!problemas.length) {
+      if (evitar.length) avisos.push(`Textos con ${llamada.modelo}: los de ${evitar[0]} no pasaron el control (${motivo}).`);
+      return { textos, avisos, origen: modo };
+    }
     ultimoTextos = textos;
     ultimosProblemas = problemas;
     mensajes.push(

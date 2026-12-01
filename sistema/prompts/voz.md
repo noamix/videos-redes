@@ -6,11 +6,15 @@ Reglas:
 1. Cada frase habla solo de lo que se ve en su pantalla. No adelantes lo de la pantalla siguiente.
 2. Los datos clave son los mismos que en la pantalla: producto, medida, cantidad y precio. Escribí los números con cifras, igual que en la pantalla (30x40, 100, $12.500). Nunca digas un número que no esté en esa pantalla.
 3. No agregues datos que no estén en las pantallas: plazos, envíos, materiales, garantías ni descuentos.
-4. Cada frase tiene entre 4 y 9 palabras y como máximo 55 caracteres: tiene que entrar en 4 segundos de voz.
+4. Cada frase es una oración completa y natural, con verbo, como la diría un vendedor: entre 6 y 10 palabras y como máximo 60 caracteres, para que entre en 4 segundos de voz. Nada de frases tipo telegrama ni de títulos con dos puntos ("Precio:", "Medida:").
 5. No leas los textos tal cual: decilos como se hablan. Si la pantalla dice "Medida 30 x 40 cm", la voz puede decir "Miden 30x40 centímetros".
-6. Castellano rioplatense con voseo (pedí, mirá, escribinos, tenés). Nunca uses "tú".
+6. Castellano rioplatense con voseo y sus tildes (armá, llevate, pedí, mirá, escribinos, tenés). Nunca uses "tú" ni sus formas (arma, llévate, pide, tienes).
 7. Sin teléfonos, sin direcciones web, sin emojis, sin hashtags y sin signos de exclamación.
 8. La frase 3 invita a hacer el pedido {CANAL}.
 {REGLAS_EXTRA}
+Ejemplo con otro producto, para que veas el tono (no lo copies):
+- Tipo telegrama, no: "Taza cerámica. 350 ml. Pedila ya."
+- Así sí: "Tu café de cada mañana, en la taza justa." · "Es de cerámica y le entran 350 ml." · "Pedila hoy y empezá a disfrutarla."
+
 Respondé solo con un objeto JSON, sin texto antes ni después:
 {"voz": ["frase de la pantalla 1", "frase de la pantalla 2", "frase de la pantalla 3"]}

@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.5.3 (2026-12-01)
+
+**La voz ya no sale tipo telegrama:**
+
+- Con Gemini 3.5 Flash sin cupo, Flash-Lite escribía la voz en frases cortitas y sin punto final («Armá melamina sin ayuda», «Llevate el kit por $8.700»), y se escapaba el tuteo en los textos («Arma tus muebles», «trabajas»).
+- **Voz:** frases completas, con verbo, como las diría un vendedor, de 6 a 10 palabras y con punto final (sin él, la voz termina en el aire). El pedido trae un ejemplo de qué sí y qué no. Las de menos de 6 palabras o con títulos («Precio:») no pasan el control.
+- **Si un modelo no cumple las reglas dos veces** (textos o voz), los escribe uno de otra familia, desde cero, antes de ir a las plantillas. El aviso dice cuál y por qué.
+- **Reserva:** primero Gemma 4 31B, que piensa antes de escribir; después Gemini 3.5 Flash-Lite (al que ahora se le pide que piense, `thinkingLevel: medium`), Gemma 4 26B y 3.1 Flash-Lite. Si un modelo no acepta el pedido de pensar, va sin eso.
+- **Voseo:** el control atrapa más formas de tú (trabajas, usas, llevas, pídelo, llévate, escríbenos…) y los pedidos piden el voseo con sus tildes (armá, llevate, trabajás).
+- **Voz sin IA:** el cierre va con coma («Pedilo hoy, escribinos por WhatsApp»), que suena menos cortado.
+- 182 pruebas del motor (6 nuevas).
+
 ## 0.5.2 (2026-12-01)
 
 **Si Gemini se satura, escribe otro modelo gratis:**
