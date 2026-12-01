@@ -13,7 +13,7 @@ import { caminoInstagram, cupoInstagram, instagramConfigurado, probarInstagram, 
 import { textosDePlantilla } from "./plantillas.mjs";
 import { bufferConfigurado, canalesBuffer } from "./buffer.mjs";
 import { api, enviarTexto } from "./telegram.mjs";
-import { controlar, modoTextos, probarIA } from "./textos.mjs";
+import { controlar, modelosGemini, modoTextos, probarIA } from "./textos.mjs";
 import { correr, fechaLocal, rangoTexto, sumarDias, traer } from "./util.mjs";
 
 const completo = process.argv.includes("--completo");
@@ -216,13 +216,22 @@ async function revisarMarca() {
     try {
       const r = await probarIA();
       ok(`Textos: ${modo === "gemini" ? "Gemini" : "Claude"} responde (modelo ${r.modelo})`);
-      if (modo === "gemini" && r.modelo !== CONFIG.gemini.modelo) {
-        aviso(`El modelo ${CONFIG.gemini.modelo} no anduvo y respondió ${r.modelo}: corré npm run cargar-clave -- GEMINI_MODELO --valor ${r.modelo}${m()}`);
+      if (modo === "gemini" && r.reserva?.tipo === "modelo") {
+        aviso(`El modelo ${r.reserva.preferido} no anda con esta clave y respondió ${r.modelo}: corré npm run cargar-clave -- GEMINI_MODELO --valor ${r.modelo}${m()}`);
+      } else if (modo === "gemini" && r.reserva) {
+        aviso(`${r.reserva.preferido} no anduvo recién (saturado o sin cupo) y respondió ${r.modelo}, uno de reserva: no hace falta tocar nada`);
+      }
+      if (modo === "gemini") {
+        const reserva = modelosGemini().filter((x) => x !== r.modelo && x !== CONFIG.gemini.modelo);
+        if (reserva.length) aviso(`Si Gemini se satura o se queda sin cupo, escriben los de reserva (gratis): ${reserva.join(" → ")}`);
       }
     } catch (e) {
+      const saturado = e.fallas?.length && e.fallas.every((f) => f.tipo === "saturado");
       mal(
         `Textos: ${e.message}`,
-        modo === "gemini"
+        modo === "gemini" && saturado
+          ? "Google está saturado ahora: los videos salen igual, con las plantillas. Probá el chequeo más tarde."
+          : modo === "gemini"
           ? "Revisá GEMINI_API_KEY (aistudio.google.com/apikey). Mientras tanto los videos salen igual, con las plantillas."
           : "Revisá ANTHROPIC_API_KEY, CLAUDE_MODELO y el crédito. Mientras tanto los videos salen con las plantillas.",
       );

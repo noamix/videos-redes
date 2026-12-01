@@ -41,7 +41,7 @@ En el plugin videos-redes, el motor ya programado está en `sistema/` (raíz del
   - hoja Calendario: fecha, producto, estado, archivo, caption, ganchos, link de Instagram y nota.
   - Estados: `pendiente` → `esperando_ok` → `aprobado` / `rehacer` → `publicado` | `publicar_a_mano` | `error_ig`.
 - **Video:** HyperFrames (HTML + GSAP → MP4) con una plantilla que recibe variables (`data-composition-variables`). Las fotos salen de la página del producto en la web.
-- **Textos:** API de Gemini en el plan gratis, sin facturación (modelo flash, con respaldos flash-lite).
+- **Textos:** API de Gemini en el plan gratis, sin facturación (modelo flash). Si se satura o se queda sin cupo, escriben Flash-Lite y Gemma, gratis con la misma clave (`GEMINI_RESPALDO`).
   - Si falla o el texto no pasa el control, salen plantillas sin IA que rotan.
   - El control de reglas va en el código: voseo, sin precios salvo los productos marcados, sin teléfonos, sin "!" en pantalla, largos máximos.
 - **Revisión:** bot de Telegram. El motor escucha los botones y avisa a un webhook de n8n, que cambia el estado.

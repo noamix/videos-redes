@@ -1,5 +1,6 @@
 // Escribe los textos de cada video y los controla antes de usarlos.
 //   · Con GEMINI_API_KEY en el .env: los escribe Gemini (plan gratis de la API de Google).
+//   · Si Gemini está saturado o sin cupo, prueba otros modelos gratis con la misma clave (Flash-Lite y Gemma).
 //   · Sin clave (o si la IA falla): salen de las plantillas de config/textos-plantillas.json (gratis, sin internet).
 //   · Claude sigue disponible si algún día se carga ANTHROPIC_API_KEY.
 //   TEXTOS_MODO=auto (por defecto) | gemini | claude | plantillas
@@ -160,74 +161,159 @@ async function llamarClaude(system, mensajes) {
 }
 
 // ---------- Gemini (plan gratis de la API de Google) ----------
-// Si el modelo configurado no existe o no tiene cupo gratis, prueba estos en orden.
-export const GEMINI_RESPALDO = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.5-flash"];
-let modeloGeminiQueAnda = "";
+// Si el modelo configurado no anda (saturado, sin cupo, dado de baja), prueba los de reserva en orden. Todos son
+// gratis con la misma clave y cada uno tiene su propio cupo. Gemma corre aparte de Gemini: cuando Gemini se satura,
+// Gemma suele andar. GEMINI_RESPALDO en el .env cambia la lista (separada por comas).
+export const GEMINI_RESPALDO = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+// Un modelo saturado o sin cupo pasa al final de la lista durante este rato; después se lo vuelve a probar primero.
+export const MINUTOS_SATURADO = 10;
+// Tope para probar modelos en un mismo pedido: después de esto salen las plantillas.
+const MINUTOS_PROBANDO = 4;
+let modeloGeminiQueAnda = ""; // reemplazo del configurado cuando ese no existe o no tiene cupo gratis
+const saturados = new Map(); // modelo → { hasta (ms), dice }: mientras tanto va al final
+const DICE = { modelo: "no anda con esta clave", saturado: "estaba saturado", otro: "respondió mal" };
+const queLePaso = (f) => (f.sinCupo ? "se quedó sin cupo" : DICE[f.tipo] || DICE.saturado);
+const esperaReintento = () => Math.max(0, Number(process.env.GEMINI_ESPERA_MS ?? 4000));
 
+/** Los modelos que se prueban, en orden: el que anda, el configurado y los de reserva. */
+export function modelosGemini() {
+  const reserva = CONFIG.gemini.respaldo?.length ? CONFIG.gemini.respaldo : GEMINI_RESPALDO;
+  return [...new Set([modeloGeminiQueAnda, CONFIG.gemini.modelo, ...reserva].filter(Boolean))];
+}
+
+/** Para las pruebas: se olvida de los modelos saturados y del reemplazo. */
+export function reiniciarGemini() {
+  saturados.clear();
+  modeloGeminiQueAnda = "";
+}
+
+// El modelo no sirve para esta clave (no existe, no lo deja usar o no tiene cupo gratis): hay que usar otro.
 function errorDeModelo(estado, mensaje) {
   if (estado === 404) return true;
   if (estado === 400 && /model/i.test(mensaje) && /not (found|supported)|unsupported|is not available|does not exist/i.test(mensaje)) return true;
   if (estado === 403 && /model/i.test(mensaje)) return true;
+  // "… is not enabled for models/…": ese modelo no acepta algo del pedido.
+  if (estado === 400 && /not enabled/i.test(mensaje)) return true;
   // Sin cupo gratis para ese modelo ("limit: 0"): conviene probar otro.
   if (estado === 429 && /limit:\s*0\b/i.test(mensaje)) return true;
   return false;
 }
 
+// Algunos modelos (Gemma) no aceptan las instrucciones aparte ni el modo JSON: entonces van al principio del pedido.
+const pideFormatoSimple = (estado, mensaje) =>
+  estado === 400 && /not enabled|not supported|unsupported/i.test(mensaje) && /json|mime|instruction/i.test(mensaje);
+
+function cuerpoGemini(system, mensajes, simple) {
+  const contents = mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  if (!simple) {
+    return { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192 } };
+  }
+  const [primero, ...resto] = contents;
+  return {
+    contents: [{ role: "user", parts: [{ text: `${system}\n\n---\n\n${primero?.parts?.[0]?.text || ""}` }] }, ...resto],
+    generationConfig: { maxOutputTokens: 8192 },
+  };
+}
+
+const conTipo = (error, tipo) => Object.assign(error, { tipo });
+
+/**
+ * Un pedido a un modelo. Si falla, el error dice si conviene probar otro (tipo):
+ *   "modelo" (no sirve para esta clave) · "saturado" (503, sin cupo por ahora, sin respuesta) · "otro" (vacía o cortada).
+ * Sin tipo (sin internet, clave mala) no tiene sentido probar otro modelo.
+ */
 async function pedirGemini(modelo, system, mensajes) {
   const url = `${CONFIG.gemini.base}/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
-  const cuerpo = {
-    systemInstruction: { parts: [{ text: system }] },
-    contents: mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-    generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192 },
-  };
+  let simple = false;
+  let reintentado = false;
   let ultimo;
   for (let intento = 1; intento <= 3; intento++) {
-    const r = await traer(
-      url,
-      { method: "POST", headers: { "x-goog-api-key": CONFIG.gemini.key, "content-type": "application/json" }, body: JSON.stringify(cuerpo) },
-      120000,
-    );
+    let r;
+    try {
+      r = await traer(
+        url,
+        { method: "POST", headers: { "x-goog-api-key": CONFIG.gemini.key, "content-type": "application/json" }, body: JSON.stringify(cuerpoGemini(system, mensajes, simple)) },
+        90000,
+      );
+    } catch (e) {
+      // Sin respuesta a tiempo: puede ser ese modelo saturado. Sin conexión: los demás tampoco van a andar.
+      if (/no respondió en/.test(e.message)) throw conTipo(new Error(`Gemini (${modelo}) no respondió a tiempo`), "saturado");
+      throw e;
+    }
     const datos = await r.json().catch(() => ({}));
     if (r.ok) {
-      if (datos.promptFeedback?.blockReason) throw new Error(`Gemini rechazó el pedido (${datos.promptFeedback.blockReason})`);
+      if (datos.promptFeedback?.blockReason) throw conTipo(new Error(`Gemini (${modelo}) rechazó el pedido (${datos.promptFeedback.blockReason})`), "otro");
       const c = (datos.candidates || [])[0];
       const texto = (c?.content?.parts || [])
         .filter((p) => !p.thought && typeof p.text === "string")
         .map((p) => p.text)
         .join("");
-      if (c?.finishReason === "MAX_TOKENS") throw new Error("Gemini cortó la respuesta (MAX_TOKENS)");
-      if (!texto.trim()) throw new Error(`Gemini respondió vacío (${c?.finishReason || "sin motivo"})`);
+      if (c?.finishReason === "MAX_TOKENS") throw conTipo(new Error(`Gemini (${modelo}) cortó la respuesta (MAX_TOKENS)`), "otro");
+      if (!texto.trim()) throw conTipo(new Error(`Gemini (${modelo}) respondió vacío (${c?.finishReason || "sin motivo"})`), "otro");
       return texto;
     }
     const mensaje = String(datos?.error?.message || "sin detalle");
     ultimo = new Error(`Gemini (${modelo}) respondió ${r.status}: ${mensaje.slice(0, 300)}`);
-    if (errorDeModelo(r.status, mensaje)) {
-      ultimo.otroModelo = true;
-      throw ultimo;
+    if (!simple && pideFormatoSimple(r.status, mensaje)) {
+      simple = true;
+      continue;
     }
-    if (![429, 500, 502, 503, 504].includes(r.status)) break;
-    await esperar((r.status === 429 ? 20000 : 5000) * intento);
+    if (errorDeModelo(r.status, mensaje)) throw conTipo(ultimo, "modelo");
+    // Saturado (503 y parecidos): un reintento corto, porque los picos suelen durar poco; si sigue, otro modelo.
+    if ([500, 502, 503, 504].includes(r.status) && !reintentado) {
+      reintentado = true;
+      await esperar(esperaReintento());
+      continue;
+    }
+    // 429: ese modelo se quedó sin cupo por ahora (cada modelo tiene el suyo).
+    if ([429, 500, 502, 503, 504].includes(r.status)) throw Object.assign(conTipo(ultimo, "saturado"), { sinCupo: r.status === 429 });
+    break;
   }
   throw ultimo;
 }
 
+/**
+ * Le pide el texto al primer modelo que ande. Devuelve { texto, modelo, fallas, reserva }:
+ * reserva = { preferido, tipo, dice } cuando respondió uno de reserva porque el de siempre no anduvo.
+ */
 async function llamarGemini(system, mensajes) {
-  const modelos = [...new Set([modeloGeminiQueAnda, CONFIG.gemini.modelo, ...GEMINI_RESPALDO].filter(Boolean))];
-  let ultimo;
-  for (const modelo of modelos) {
+  const inicio = Date.now();
+  const preferido = modeloGeminiQueAnda || CONFIG.gemini.modelo;
+  const enfriando = (m) => (saturados.get(m)?.hasta || 0) > inicio;
+  const todos = modelosGemini();
+  const orden = [...todos.filter((m) => !enfriando(m)), ...todos.filter(enfriando)];
+  const fallas = [];
+  for (const modelo of orden) {
+    if (fallas.length && Date.now() - inicio > MINUTOS_PROBANDO * 60000) break;
     try {
       const texto = await pedirGemini(modelo, system, mensajes);
-      if (modelo !== modeloGeminiQueAnda && modelo !== CONFIG.gemini.modelo) {
-        log(`Gemini: el modelo ${CONFIG.gemini.modelo} no anduvo; uso ${modelo}. Conviene poner GEMINI_MODELO=${modelo} en el .env.`);
+      saturados.delete(modelo);
+      // El configurado no sirve para esta clave: se recuerda el que anduvo (el chequeo dice cuál poner en el .env).
+      if (modelo !== preferido && fallas.some((f) => f.modelo === preferido && f.tipo === "modelo")) {
+        modeloGeminiQueAnda = modelo;
+        log(`Gemini: el modelo ${preferido} no anda con esta clave; uso ${modelo}. Conviene poner GEMINI_MODELO=${modelo} en el .env.`);
       }
-      modeloGeminiQueAnda = modelo;
-      return { texto, modelo };
+      if (fallas.length) log(`Gemini: ${fallas.map((f) => `${f.modelo} ${queLePaso(f)}`).join(", ")}; respondió ${modelo}.`);
+      if (modelo === preferido) return { texto, modelo, fallas, reserva: null };
+      // Si al preferido no se lo probó, es porque hace un rato estaba saturado o sin cupo.
+      const falla = fallas.find((f) => f.modelo === preferido);
+      const reserva = falla ? { preferido, tipo: falla.tipo, dice: queLePaso(falla) } : { preferido, tipo: "saturado", dice: saturados.get(preferido)?.dice || DICE.saturado };
+      return { texto, modelo, fallas, reserva };
     } catch (e) {
-      ultimo = e;
-      if (!e.otroModelo) break;
+      if (!e.tipo) throw e; // sin internet o clave mala: otro modelo no lo arregla
+      const falla = { modelo, tipo: e.tipo, sinCupo: Boolean(e.sinCupo), mensaje: e.message };
+      if (e.tipo === "saturado") saturados.set(modelo, { hasta: Date.now() + MINUTOS_SATURADO * 60000, dice: queLePaso(falla) });
+      fallas.push(falla);
     }
   }
-  throw ultimo;
+  const resumen = fallas.map((f) => `${f.modelo} ${queLePaso(f)}`).join(", ");
+  throw Object.assign(new Error(`probé ${fallas.length} modelo(s) y ninguno anduvo: ${resumen}`), { fallas });
+}
+
+/** "Textos con gemma-4-31b-it: gemini-3.5-flash estaba saturado" ("" si respondió el de siempre). */
+export function notaDeReserva(r, que = "Textos") {
+  if (!r?.reserva) return "";
+  return `${que} con ${r.modelo}: ${r.reserva.preferido} ${r.reserva.dice || DICE.saturado}`;
 }
 
 const PROVEEDORES = {
@@ -261,7 +347,7 @@ export async function probarIA() {
   const modo = modoTextos();
   if (modo === "plantillas") return { modo };
   const r = await PROVEEDORES[modo].llamar('Respondé solo con este JSON: {"listo": true}', [{ role: "user", content: "Probando." }]);
-  return { modo, modelo: r.modelo, respuesta: r.texto.trim().slice(0, 80) };
+  return { modo, modelo: r.modelo, respuesta: r.texto.trim().slice(0, 80), reserva: r.reserva || null };
 }
 
 function desdePlantillas(datos, avisos) {
@@ -315,7 +401,10 @@ export async function escribirTextos(datos) {
   for (let intento = 1; intento <= 2; intento++) {
     let respuesta;
     try {
-      respuesta = (await proveedor.llamar(system, mensajes)).texto;
+      const llamada = await proveedor.llamar(system, mensajes);
+      respuesta = llamada.texto;
+      const nota = notaDeReserva(llamada, "Textos");
+      if (nota && !avisos.includes(`${nota}.`)) avisos.push(`${nota}.`);
     } catch (e) {
       avisos.push(`${proveedor.nombre} no respondió (${e.message}); usé las plantillas.`);
       return desdePlantillas(datos, avisos);

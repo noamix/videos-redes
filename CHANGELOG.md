@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.5.2 (2026-12-01)
+
+**Si Gemini se satura, escribe otro modelo gratis:**
+
+- Antes, los modelos de reserva solo se usaban si el configurado no existía. Con Gemini saturado (503, "high demand") o sin cupo (429), los textos y la voz salían de las plantillas.
+- Ahora, después de un reintento corto, se prueban en orden **Gemini 3.5 Flash-Lite, 3.1 Flash-Lite, Gemma 4 31B y Gemma 4 26B**. Todos son gratis con la misma clave y cada uno tiene su propio cupo; Gemma corre aparte de Gemini, así que suele andar cuando Gemini está saturado.
+- El modelo saturado pasa al final de la lista por 10 minutos, así los videos siguientes no pierden tiempo con él. Las plantillas quedan para cuando no anda ninguno, sin conexión, o después de 4 minutos probando.
+- El aviso de Telegram dice qué modelo escribió y por qué ("Textos con gemini-3.5-flash-lite: gemini-3.5-flash estaba saturado"). Si fallan todos, el aviso es corto y en castellano.
+- Si un modelo (como algunos Gemma) no acepta las instrucciones aparte o el modo JSON, se las manda al principio del pedido. Lo que el modelo piensa antes de responder no se usa.
+- `GEMINI_RESPALDO` en el `.env` (separado por comas) cambia la lista. El chequeo completo muestra la reserva y ya no pide cambiar `GEMINI_MODELO` cuando el modelo solo estaba saturado.
+- **Voz sin IA:** con el precio en pantalla, decía «Precio: $4.800, a $4.800». Ahora lo dice una sola vez, al final ("Pack de 6 unidades, a $4.800").
+- 176 pruebas del motor (12 nuevas).
+
 ## 0.5.1 (2026-12-01)
 
 **Hacer ahora, de a uno y hasta el final:**

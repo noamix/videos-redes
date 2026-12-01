@@ -66,7 +66,7 @@ export const COMPARTIBLES = {
   buffer: { nombre: "Buffer (TikTok y YouTube)", claves: ["BUFFER_API_KEY"] },
   telegram: { nombre: "el chat de Telegram", claves: ["TELEGRAM_CHAT_ID", "TELEGRAM_SILENCIO"] },
   google: { nombre: "la credencial de Google de n8n", claves: ["N8N_GOOGLE_CRED_ID", "N8N_GOOGLE_CRED_NOMBRE"] },
-  gemini: { nombre: "la clave de Gemini", claves: ["GEMINI_API_KEY", "GEMINI_MODELO", "TEXTOS_MODO", "ANTHROPIC_API_KEY", "CLAUDE_MODELO"] },
+  gemini: { nombre: "la clave de Gemini", claves: ["GEMINI_API_KEY", "GEMINI_MODELO", "GEMINI_RESPALDO", "TEXTOS_MODO", "ANTHROPIC_API_KEY", "CLAUDE_MODELO"] },
   voz: { nombre: "la voz en off", claves: ["VOZ_NOMBRE", "VOZ_MODO", "VOZ_AVISO"] },
 };
 /** "buffer,telegram" · "todo" · "nada" → Set con los servicios. Vacío = todo (marcas armadas a mano). */
@@ -237,6 +237,8 @@ function armarMarca(id) {
     gemini: {
       key: v("GEMINI_API_KEY"),
       modelo: v("GEMINI_MODELO", "gemini-3.5-flash"),
+      // Modelos de reserva si el configurado está saturado o sin cupo (vacío = los de motor/textos.mjs).
+      respaldo: v("GEMINI_RESPALDO", "").split(",").map((s) => s.trim()).filter(Boolean),
       base: v("GEMINI_API_BASE", "https://generativelanguage.googleapis.com").replace(/\/+$/, ""),
     },
     // Opcional y pago: el sistema no lo usa salvo que se cargue ANTHROPIC_API_KEY.

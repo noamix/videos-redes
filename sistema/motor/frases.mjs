@@ -91,16 +91,21 @@ const conPunto = (s) => {
   return /[.?!…]$/.test(t) ? t : `${t}.`;
 };
 const minuscula = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
+const dicePrecio = (t) => /\$\s?\d|\bprecio\b/i.test(String(t || ""));
 
 /** Sin IA: las frases salen de los mismos textos de las pantallas. Devuelve 3 frases o null. */
 export function frasesDePlantilla(textos, pantallas, precio = null) {
   const elegir = (opciones) => opciones.map(conPunto).find(entra) || "";
   const f1 = elegir([textos.p1, textos.etiqueta]);
   const puntos = pantallas[1]?.puntos || [];
+  // El precio se dice una sola vez, al final ("Pack de 5 unidades, a $4.800"): el punto "Precio: …" no se suma.
+  const otros = puntos.filter((p) => !dicePrecio(p));
   const titulo2 = textos.p2_titulo || "";
+  const base = otros[0] || titulo2;
   const f2 = elegir([
-    pantallas[1]?.precio && precio?.texto ? `${puntos[0] || titulo2}, a ${precio.texto}` : "",
-    puntos.length >= 2 ? `${puntos[0]} y ${minuscula(puntos[1])}` : "",
+    pantallas[1]?.precio && precio?.texto && base ? `${base}, a ${precio.texto}` : "",
+    otros.length >= 2 ? `${otros[0]} y ${minuscula(otros[1])}` : "",
+    otros[0],
     puntos[0],
     titulo2,
   ]);
@@ -155,7 +160,10 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
   for (let intento = 1; intento <= 2; intento++) {
     let respuesta;
     try {
-      respuesta = (await llamarIA(system, mensajes)).texto;
+      const llamada = await llamarIA(system, mensajes);
+      respuesta = llamada.texto;
+      // Si la escribió un modelo de reserva (el de siempre estaba saturado), queda dicho en el aviso.
+      if (llamada.reserva && !avisos.some((a) => a.startsWith("Voz con "))) avisos.push(`Voz con ${llamada.modelo}.`);
     } catch (e) {
       avisos.push(`${nombreIA()} no escribió la voz (${e.message}); la armé con los textos de las pantallas.`);
       return desdeLasPantallas();

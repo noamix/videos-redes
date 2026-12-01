@@ -16,7 +16,7 @@ Trae el **motor ya programado y probado** (`sistema/`): Claude lo instala y lo c
 
 **Una o varias marcas:** el mismo sistema maneja varias marcas, cada una con su catálogo, su estilo, su planilla y sus cuentas de Instagram, TikTok y YouTube. Al sumar una, Claude te pregunta qué usa de la que ya tenés (Buffer, el chat de Telegram, la credencial de Google, Gemini, tu voz) y qué va aparte. Un **panel** muestra cada marca, sus cuentas y lo que le falta, en tu PC o al costado del chat en claude.ai.
 
-Usa HyperFrames (HTML + GSAP a MP4) en tu PC, VoxCPM2 para la voz en off (opcional, en tu PC), Gemini gratis para los textos (con plantillas sin IA de respaldo), n8n en Docker como reloj, Instagram por Facebook Login for Business y Buffer gratis para TikTok y YouTube Shorts. **Costo mensual: $0.** Lo único pago es Claude, para armarlo.
+Usa HyperFrames (HTML + GSAP a MP4) en tu PC, VoxCPM2 para la voz en off (opcional, en tu PC), Gemini gratis para los textos (si se satura, otros modelos gratis con la misma clave, y plantillas sin IA de último respaldo), n8n en Docker como reloj, Instagram por Facebook Login for Business y Buffer gratis para TikTok y YouTube Shorts. **Costo mensual: $0.** Lo único pago es Claude, para armarlo.
 
 ## Comandos
 
@@ -89,11 +89,11 @@ Se suma con el paso 9 de `/videos-redes:armar` o pidiéndole a Claude "quiero su
 
 ## Probado con
 
-El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 164 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. El motor de este plugin (2.2) quedó conectado en diciembre de 2026 a las cuentas reales de una segunda marca de esa pyme, en una instalación aparte (chequeo y pruebas sin publicar bien). Falta probar un armado completo en una PC nueva, y varias marcas en un mismo sistema con cuentas reales. Windows y Mac: sin probar.
+El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 176 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. El motor de este plugin (2.2) quedó conectado en diciembre de 2026 a las cuentas reales de una segunda marca de esa pyme, en una instalación aparte (chequeo y pruebas sin publicar bien). Falta probar un armado completo en una PC nueva, y varias marcas en un mismo sistema con cuentas reales. Windows y Mac: sin probar.
 
 ## Versión
 
-0.5.1. Cambios en [CHANGELOG.md](CHANGELOG.md).
+0.5.2. Cambios en [CHANGELOG.md](CHANGELOG.md).
 
 ## Licencia
 
