@@ -66,6 +66,7 @@ Revisar también las cuentas de `RECURSOS.md` ("Cuentas que conviene tener lista
   - El ID de la planilla (la parte larga de la URL): `npm run cargar-clave -- PLANILLA_ID --valor <id>`.
 - **Líneas:** una entrada por línea en `config/lineas.json`: etiqueta, hashtags, reglas y `beneficios` (solo los que se cumplen siempre: preguntarle al dueño). Para los textos sin IA, sumar sus frases en `config/textos-plantillas.json` (ver `_ejemplo_linea`) y correr `npm run chequeo`, que revisa que todas pasen el control.
 - **Bot de Telegram:** con @BotFather en Telegram Web. El token aparece en pantalla: no transcribirlo. El dueño lo carga con `npm run cargar-clave -- TELEGRAM_BOT_TOKEN`. Reiniciar el motor, que el dueño le mande `/id` al bot y cargar el número con `npm run cargar-clave -- TELEGRAM_CHAT_ID --valor <número>`. El bot atiende solo a ese chat.
+  - El número del chat son solo dígitos (en un grupo, con un `-` adelante). Si se pega el token ahí, `cargar-clave` no lo guarda, y el chequeo avisa si quedó de antes, sin mostrarlo. Si el token quedó a la vista en algún lado (un chat, un documento, una captura), que el dueño lo cambie en @BotFather con `/revoke` y cargue el nuevo.
 - **Gemini:** clave en Google AI Studio, plan gratis y sin tarjeta. El dueño la carga con `npm run cargar-clave -- GEMINI_API_KEY`. `npm run chequeo -- --completo` dice si el modelo anda y cuál poner.
 
 Después de cargar claves: `systemctl --user restart videos-redes`.
@@ -88,18 +89,19 @@ Después de cargar claves: `systemctl --user restart videos-redes`.
 
 ### Paso 5. Instagram
 Seguir la sección "Instagram: el camino que funciona en 2026" de la skill `automatizacion-videos-redes`:
-1. Claude crea la app y el ajuste en developers.facebook.com; el dueño inicia sesión y acepta los términos.
-2. Claude abre el Explorador de la API Graph con el ajuste; el dueño toca Generate Access Token y autoriza todas las páginas, empresas y cuentas.
+0. Antes, la cuenta de Instagram tiene que ser profesional y estar unida a una página de Facebook (una página tiene un solo Instagram: otra marca necesita otra página). Desde la app de Instagram en el celular: Editar perfil → Página o "Facebook" → Conectar; si no hay página, la app la crea con el nombre de la cuenta. En la compu, Instagram web puede cortar con "HTTP ERROR 429" (demasiados pedidos desde esa conexión): hacerlo en el celular, con sus datos.
+1. Claude crea la app y el ajuste en developers.facebook.com; el dueño inicia sesión y acepta los términos. Para otra marca, la misma app y el mismo ajuste.
+2. Claude abre el Explorador de la API Graph con el ajuste; el dueño toca Generate Access Token y autoriza todas las páginas, empresas y cuentas (si la ventana no se abre cuando la toca Claude, la toca el dueño: el navegador bloquea las ventanas que no abre una persona).
 3. Claude corre las dos consultas de verificación en el Explorador, sin copiar el token.
 4. El dueño amplía el token con la herramienta de identificadores y, en una terminal suya, corre `cd ~/videos-redes && npm run ig-conectar` y lo pega (no se ve). El comando guarda el token de página, que no vence. Nunca pasarle el token por la línea de comandos.
 5. Reiniciar el motor, `npm run chequeo` (tiene que decir "Instagram conectado") y `npm run ig-probar` (sube sin publicar).
 
 ### Paso 6. TikTok y YouTube Shorts por Buffer
-- Cuenta de Buffer en el plan gratis (el dueño da el OK y acepta los términos). La clave sale de publish.buffer.com/settings/api y el dueño la carga con `npm run cargar-clave -- BUFFER_API_KEY`.
+- Cuenta de Buffer en el plan gratis (el dueño da el OK y acepta los términos). Con correo y contraseña alcanza; Buffer pide confirmar el correo antes de dar la clave de API. La clave sale de publish.buffer.com/settings/api y el dueño la carga con `npm run cargar-clave -- BUFFER_API_KEY`. Si el botón de copiar no anda en el navegador de Claude, que la copie desde su navegador de siempre; nunca leerla ni transcribirla. Si `redes-probar` dice UNAUTHENTICATED, la clave se pegó mal o incompleta: cargarla de nuevo.
 - Conectar los canales como dice la skill:
-  - **TikTok:** la extensión de Chrome no puede actuar en tiktok.com, así que esa parte la hace el dueño. Después, Claude toca Finish Connection en Buffer.
+  - **TikTok:** la extensión de Chrome no puede actuar en tiktok.com, así que esa parte la hace el dueño. Buffer puede mostrar un QR: se escanea con la app de TikTok con la cuenta del negocio ya elegida en la app (si está la personal, conecta esa; se cambia tocando el nombre de arriba en el perfil). Después, Claude toca Finish Connection en Buffer.
   - **YouTube:** con la cuenta de Google dueña del canal, revisando el nombre en "Confirm your Account".
-- El nombre del canal de YouTube (obligatorio) y, si hay varias cuentas, el de TikTok: `npm run cargar-clave -- BUFFER_YOUTUBE --valor "<nombre como lo muestra el chequeo>"`. Reiniciar el motor y `npm run chequeo`.
+- El nombre del canal de YouTube (obligatorio, aunque haya uno solo) y, si hay varias cuentas, el de TikTok: `npm run cargar-clave -- BUFFER_YOUTUBE --valor "<nombre como lo muestra el chequeo>"`. Reiniciar el motor y `npm run chequeo`.
 - `npm run redes-probar` usa el último video de Instagram: correrlo después del primer posteo (arma un borrador por red y lo borra). Después, revisar en Buffer que Queue y Drafts estén en 0.
 
 ### Paso 7. Chequeo y pruebas sin publicar

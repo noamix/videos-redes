@@ -10,9 +10,10 @@ Cargar antes la skill `automatizacion-videos-redes` y su `references/en-la-pc.md
 ## Qué muestra
 
 - Arriba, lo que falta dicho como título ("A Mi Tienda le faltan 4 cosas para publicar sola", o "Las 2 marcas publican solas") y las cifras: marcas, andando, en pausa y cosas para resolver.
-- Una tabla con una fila por marca: Instagram, TikTok y YouTube (con su canal de Buffer), la planilla (enlace) y el estado.
-- Una ficha por marca: lo que le falta (cada cosa con su botón "Pedíselo a Claude"), qué usa de la principal (COMPARTE), Buffer, Telegram, textos, voz, estilo y hora, y los últimos videos. Botones: "Revisar todo", "Video de prueba" y "Pausarla" o "Sacarla de pausa". Abajo: "Sumar una marca" y "Actualizar el panel".
+- Una tabla con una fila por marca: Instagram, TikTok y YouTube (con su canal de Buffer; cada cuenta es un enlace a su perfil), la planilla (enlace) y el estado.
+- Una ficha por marca: lo que le falta (cada cosa con su botón "Pedíselo a Claude"), qué usa de la principal (COMPARTE), Buffer, Telegram, textos, voz, estilo y hora, y los últimos videos. Botones: "Ir al sitio" (la web de la marca), "Revisar todo", "Video de prueba" y "Pausarla" o "Sacarla de pausa". Abajo: "Sumar una marca" y "Actualizar el panel".
 - Sin claves: no lleva tokens, contraseñas ni números de chat. Sí lleva el enlace a cada planilla.
+- Los enlaces (perfiles, web y planilla) se abren aparte, en otra pestaña del navegador.
 
 ## Armarlo y mostrarlo
 

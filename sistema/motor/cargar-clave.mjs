@@ -25,6 +25,23 @@ function salir(texto, codigo = 1) {
   process.exit(codigo);
 }
 
+// Valores fáciles de confundir: el pedido oculto no deja ver lo que se pegó. El valor nunca se muestra.
+const PARECE_TOKEN_DE_BOT = /^\d{5,}:[A-Za-z0-9_-]{25,}$/;
+function formaDudosa(clave, texto) {
+  if (clave === "TELEGRAM_CHAT_ID") {
+    if (PARECE_TOKEN_DE_BOT.test(texto)) {
+      return "❌ Eso parece el token del bot, no el número del chat: no lo guardé. El número te lo da el bot cuando le mandás /id (solo dígitos). Si el token quedó a la vista en algún lado (un chat, un documento), cambialo en @BotFather con /revoke.";
+    }
+    if (!/^-?\d{3,20}$/.test(texto)) {
+      return "❌ El número del chat son solo dígitos (en un grupo, con un - adelante): no lo guardé. Mandale /id al bot y copiá el número que te contesta.";
+    }
+  }
+  if (clave === "TELEGRAM_BOT_TOKEN" && !PARECE_TOKEN_DE_BOT.test(texto)) {
+    return "❌ Eso no parece el token de un bot (un número, dos puntos y letras, como lo da @BotFather): no lo guardé. Volvé a copiarlo entero.";
+  }
+  return "";
+}
+
 if (opcion("--lista")) {
   const valores = leerValores(archivo);
   const ejemplo = marca === PRINCIPAL ? nombresDeEjemplo(path.join(RAIZ, ".env.example")) : CLAVES_DE_MARCA;
@@ -75,6 +92,8 @@ if (opcion("--generar")) {
 }
 if (!valor) salir("No recibí ningún valor: no cambié nada.");
 if (/[\r\n]/.test(valor)) salir("El valor tiene saltos de línea: no lo guardé.");
+const dudosa = formaDudosa(nombre, valor);
+if (dudosa) salir(dudosa);
 
 actualizarEnv(archivo, { [nombre]: valor }, [], "Cargado con npm run cargar-clave");
 const detalle = esSecreto(nombre) || opcion("--generar") ? `(${valor.length} caracteres, no se muestra)` : `= ${valor}`;

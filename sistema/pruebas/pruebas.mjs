@@ -575,6 +575,35 @@ await probar("cargar-clave", async () => {
   ver("--borrar saca una clave temporal y deja las demás", rBorrar.codigo === 0 && !/N8N_API_KEY/.test(contenido) && /GEMINI_API_KEY=/.test(contenido));
 });
 
+await probar("cargar-clave: el chat y el token de Telegram no se confunden", async () => {
+  const envArchivo = path.join(TMP, ".env.telegram");
+  const env = { VIDEOS_ENV: envArchivo };
+  // Con la forma de un token de bot, pero corto: no es un token real ni lo confunde un buscador de secretos.
+  const PARECIDO = "12345:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef";
+  const rValor = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_CHAT_ID", "--valor", PARECIDO], { env });
+  const rOculto = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_CHAT_ID"], { env, entrada: `${PARECIDO}\n` });
+  const rLetras = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_CHAT_ID", "--valor", "mi-chat"], { env });
+  const rTokenMalo = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_BOT_TOKEN"], { env, entrada: "no-es-un-token\n" });
+  const contenido = await fs.readFile(envArchivo, "utf8").catch(() => "");
+  ver(
+    "Un token pegado como número del chat no se guarda ni se muestra, y dice cómo cambiarlo",
+    rValor.codigo !== 0 && rOculto.codigo !== 0 && /parece el token del bot/.test(rValor.salida) && /\/revoke/.test(rOculto.salida) &&
+      ![rValor.salida, rOculto.salida, contenido].some((x) => x.includes(PARECIDO)),
+    rValor.salida + rOculto.salida,
+  );
+  ver("Un chat que no son dígitos tampoco se guarda", rLetras.codigo !== 0 && /solo dígitos/.test(rLetras.salida) && !contenido.includes("mi-chat"));
+  ver("Un token de bot sin la forma de @BotFather no se guarda", rTokenMalo.codigo !== 0 && /no parece el token/.test(rTokenMalo.salida) && !contenido.includes("no-es-un-token"));
+  const rChat = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_CHAT_ID", "--valor", "4242"], { env });
+  const rGrupo = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_CHAT_ID", "--valor", "-1001234567890"], { env });
+  const rToken = await correrNode("motor/cargar-clave.mjs", ["TELEGRAM_BOT_TOKEN"], { env, entrada: `${PARECIDO}\n` });
+  const final = await fs.readFile(envArchivo, "utf8");
+  ver(
+    "El número de un chat o de un grupo y un token con la forma correcta sí se guardan",
+    rChat.codigo === 0 && rGrupo.codigo === 0 && rToken.codigo === 0 && /^TELEGRAM_CHAT_ID=-1001234567890$/m.test(final) && /^TELEGRAM_BOT_TOKEN=/m.test(final) && !rToken.salida.includes(PARECIDO),
+    rChat.salida + rGrupo.salida + rToken.salida,
+  );
+});
+
 await probar("ig-conectar", async () => {
   const envArchivo = path.join(TMP, ".env.ig");
   await fs.writeFile(envArchivo, "IG_USER_ID=\nIG_TOKEN=\n", { mode: 0o600 });
@@ -643,6 +672,12 @@ await probar("motor y chequeo", async () => {
   const lineasOk = ["Negocio: MARCA DE PRUEBA", "Motor andando", "Plantillas de textos OK", "Telegram: bot @bot_de_prueba", "n8n responde", "Instagram conectado: @cuenta_prueba", "TikTok por Buffer: cuenta_tiktok", "YouTube Shorts por Buffer: Canal de Prueba"];
   const faltan = lineasOk.filter((l) => !chequeo.salida.includes(`✅ ${l}`));
   ver("npm run chequeo da bien todo lo que depende del sistema", faltan.length === 0, `faltan: ${faltan.join(" | ")}\n${chequeo.salida}`);
+  const conToken = await correrNode("motor/chequeo.mjs", [], { env: { MOTOR_PUERTO: String(puerto), TELEGRAM_CHAT_ID: "12345:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef" } });
+  ver(
+    "Si en el número del chat quedó un token, el chequeo avisa sin mostrarlo",
+    /❌ TELEGRAM_CHAT_ID no es un número de chat: parece el token del bot \(no se muestra\)/.test(conToken.salida) && /\/revoke/.test(conToken.salida) && !conToken.salida.includes("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"),
+    conToken.salida,
+  );
 });
 if (motor) motor.kill("SIGTERM");
 
@@ -956,6 +991,13 @@ await probar("varias marcas: el panel", async () => {
   ver("No lleva claves, tokens ni el número del chat", ![CLAVE_BUFFER, CLAVE_BUFFER_2, CLAVE_GEMINI, CLAVE_MOTOR, TOKEN_TG, "EAA_TOKEN", CHAT].some((x) => todo.includes(x)));
   ver("Dice qué comparte la marca y enlaza su planilla", datos.marcas[1].comparte.join() === "telegram,gemini,google,voz" && html.includes("https://docs.google.com/spreadsheets/d/PLANILLA_DOS/edit"));
   ver("Archivo: los botones copian el pedido · claude: se lo mandan a Claude", /const enClaude = false/.test(html) && /data-pedido="Desde el panel de marcas: revisá la marca «SEGUNDA MARCA» \(segunda\)/.test(html));
+  ver(
+    "Cada cuenta abre su perfil y cada marca tiene «Ir al sitio», en otra pestaña",
+    html.includes('<a href="https://www.instagram.com/cuenta_dos/" target="_blank" rel="noopener noreferrer">@cuenta_dos</a>') &&
+      html.includes('<a class="ir" href="https://www.segunda-marca.com.ar" target="_blank" rel="noopener noreferrer">Ir al sitio ↗</a>') &&
+      html.includes('<a class="ir" href="https://www.marca-prueba.com.ar/tienda/"') &&
+      (html.match(/class="ir"/g) || []).length === 2,
+  );
   const claude = path.join(TMP, "panel-claude.html");
   await correrNode("motor/panel.mjs", ["--modo", "claude", "--salida", claude], { env });
   ver("La página para el costado usa los comentarios de claude.ai", /const enClaude = true/.test(await fs.readFile(claude, "utf8")));
@@ -1196,11 +1238,12 @@ if (conRender) {
 }
 
 if (conRender && pythonVoz) {
-  await probar("render con voz", async () => {
-    await escribirNegocio({ estilo: "cajas" });
+  // Los dos estilos, porque cada uno pone el aviso "Voz generada con IA" en otro lugar.
+  for (const estilo of ["cajas", "clasico"]) await probar(`render con voz (${estilo})`, async () => {
+    await escribirNegocio({ estilo });
     refrescarNegocio();
     conVozSimulada();
-    const fila = await generar({ fecha: sumarDias(hoy, 22), linea: "tazas", producto: "Taza de cerámica 350 ml x6 unid", link: `${BASE}/producto/woo`, mostrar_precio: false, prueba: true });
+    const fila = await generar({ fecha: sumarDias(hoy, estilo === "cajas" ? 22 : 23), linea: "tazas", producto: "Taza de cerámica 350 ml x6 unid", link: `${BASE}/producto/woo`, mostrar_precio: false, prueba: true });
     sinVoz();
     const ruta = path.join(RUTAS.salida, fila.archivo || "x");
     const datos = existsSync(ruta)

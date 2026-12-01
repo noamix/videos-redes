@@ -241,6 +241,9 @@ def evaluar(m: dict, pedido: str | None = None) -> dict:
 
     # ---- Avisos de velocidad ----
     if motor == "liviana":
+        r["avisos"].append("La voz liviana es experimental: todavía no se probó con el modelo real en una compu. "
+                           + ("Si falla, se puede probar la completa o seguir sin voz." if com["apto"]
+                              else "Si falla, los videos siguen saliendo sin voz."))
         if m["arquitectura"] in ("x86_64", "amd64") and not m["avx2"]:
             r["avisos"].append("El procesador no tiene AVX2: la voz liviana va a andar, pero muy lenta.")
         if m["arquitectura"] in ("aarch64", "arm64"):

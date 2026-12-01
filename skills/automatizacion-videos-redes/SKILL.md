@@ -74,15 +74,18 @@ En el plugin videos-redes, el motor ya programado está en `sistema/` (raíz del
 - **Lo que no anda:** las apps nuevas de Meta ya no ofrecen "API de Instagram con inicio de sesión de Instagram", y el "inicio de sesión unificado" pide portfolio empresarial y usuario del sistema.
 - **Lo que anduvo:** **Facebook Login for Business con identificador de acceso de usuario**.
 - **Requisitos:** cuenta de Instagram profesional, vinculada a una página de Facebook donde el usuario tenga las tareas MANAGE y CREATE_CONTENT. No hace falta control total del portfolio.
+  - Una página tiene un solo Instagram. Para otra marca: otra página, con la misma app y el mismo ajuste.
+  - Unirlas desde la app de Instagram (2026): Editar perfil → Página o "Facebook" → Conectar. Si no hay página, la app la crea con el nombre de la cuenta. Se verifica con la consulta del paso 4.
+  - Instagram web puede contestar "HTTP ERROR 429" a la conexión de la compu (también para iniciar sesión o crear la cuenta): usá el celular con sus datos.
 - **Pasos:**
   1. En developers.facebook.com, creá una app con el caso de uso de Instagram / Facebook Login for Business.
   2. Creá un **ajuste** (configuration) de inicio de sesión: variación General → identificador de acceso de **usuario** → permisos `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement` y `business_management`.
      - Marcalos uno por uno y mirá el contador: las dependencias se marcan solas, y si volvés a tocarlas se desmarcan.
-  3. Explorador de la API Graph → elegí la app → pestaña **Configurations** → el ajuste → **Generate Access Token**. El dueño autoriza y elige todas las páginas, empresas y cuentas.
+  3. Explorador de la API Graph → elegí la app → pestaña **Configurations** → el ajuste → **Generate Access Token**. El dueño autoriza y elige todas las páginas, empresas y cuentas. Si el navegador bloquea la ventana cuando la abre Claude, el botón lo toca el dueño.
   4. Verificá dos consultas:
      - `me/accounts?fields=id,name,tasks,instagram_business_account{id,username}`;
      - `{ig-id}/content_publishing_limit?fields=config,quota_usage` (tiene que responder 100 por día).
-  5. Tocá la "i" al lado del token → herramienta de identificadores → **Ampliar** → token largo, de unos 60 días.
+  5. Tocá la "i" al lado del token → herramienta de identificadores → **Ampliar** → token largo, de unos 60 días (Facebook puede pedirle al dueño su contraseña).
   6. Con el token largo, `me/accounts` da el `access_token` de la página. Ese es el **token que no vence**.
      - Un script lo guarda en el `.env` junto con el ID de Instagram, sin imprimirlo.
      - Antes, chequeá con `debug_token` que el token de usuario sea largo y tenga los permisos.
@@ -116,25 +119,26 @@ En el plugin videos-redes, el motor ya programado está en `sistema/` (raíz del
   - TikTok acepta 5 hashtags como máximo y 2.200 caracteres, y no puede usar música de TikTok en automático.
 - **Seguimiento:** guardá los ids y, en cada vuelta, consultá `post(input: { id }) { status externalLink error { message } }`. Cuando dice `sent`, mandá el link por Telegram; con `error`, el aviso.
 - **Prueba sin publicar:** `saveToDraft: true` con `schedulingType: notification`, por si Buffer ignorara el borrador. Después `deletePost` y revisá en Buffer que Queue y Drafts estén en 0.
+- **Cuenta y clave:** con correo y contraseña alcanza (así no queda atada a otra cuenta de Google). Buffer pide confirmar el correo antes de dar la clave de API. Si el botón de copiar de Buffer no anda en un navegador embebido (sin portapapeles), que el dueño la copie desde su navegador de siempre. UNAUTHENTICATED en la prueba = clave mal pegada o incompleta.
 - **Conectar canales:**
-  - **TikTok:** antes, abrí tiktok.com con la cuenta correcta. Después de autorizar, tocá **Finish Connection** en Buffer: si no, queda sin conectar.
+  - **TikTok:** antes, abrí tiktok.com con la cuenta correcta. Si Buffer muestra un QR, se escanea con la app de TikTok con la cuenta del negocio ya elegida en la app: si está la personal, conecta esa. Después de autorizar, tocá **Finish Connection** en Buffer: si no, queda sin conectar.
   - **YouTube:** entrá con la cuenta de Google **propietaria** del canal; un administrador de cuenta de marca no alcanza. Elegí el canal en la pantalla "Selecciona tu cuenta o una cuenta de marca".
     - Si en YouTube ves "Suscrito/a" en vez de "Personalizar canal", esa cuenta no es la dueña.
     - Antes de Finish Connection, revisá el nombre en "Confirm your Account": es muy fácil conectar el canal personal por error.
-  - **En el motor:** YouTube se usa solo si el `.env` dice qué canal. Si hay varias cuentas de una misma red, no adivines: avisá y no la uses.
+  - **En el motor:** YouTube se usa solo si el `.env` dice qué canal (`BUFFER_YOUTUBE`), aunque haya uno solo. Si hay varias cuentas de una misma red, no adivines: avisá y no la uses.
   - **Sacar un canal:** Settings → Channels → ⋮ → Disconnect Channel, y escribir "disconnect".
 
 ## Voz en off (opcional): VoxCPM2 en la PC del dueño
 - **Qué es:** una frase por pantalla, con los mismos datos que se leen, dicha con la voz del dueño. La arma **VoxCPM2** (OpenBMB, Apache-2.0, 30 idiomas con castellano, salida a 48 kHz) en la PC: gratis y sin mandar nada afuera. VoxCPM 0.5B y 1.5 hablan solo chino e inglés: no sirven.
 - **Dos motores con el mismo modelo** (`sistema/voz/`):
-  - **liviana:** VoxCPM2 en GGUF (BaseLM Q8_0 de 1,73 GB + Acoustic F16 de 1,83 GB, de Hugging Face) con `voxcpm2-cli` de llama.cpp-omni (tc-mb, MIT), compilado en la PC (`cmake` y `build-essential`, con sudo del dueño). Sin PyTorch. Para compus de 8 GB o más. Su memoria y su velocidad en procesador se miden con `npm run voz-medir`.
+  - **liviana (experimental, todavía sin probar con el modelo real; `voz-evaluar` lo avisa):** VoxCPM2 en GGUF (BaseLM Q8_0 de 1,73 GB + Acoustic F16 de 1,83 GB, de Hugging Face) con `voxcpm2-cli` de llama.cpp-omni (tc-mb, MIT), compilado en la PC (`cmake` y `build-essential`, con sudo del dueño). Sin PyTorch. Para compus de 8 GB o más. Su memoria y su velocidad en procesador se miden con `npm run voz-medir`.
   - **completa:** el paquete `voxcpm` con PyTorch. Medido en una PC de 16 GB sin placa de video: unos 11 GB de memoria, 28 s para cargar el modelo y unos 20 s por cada segundo de voz (3 frases, unos 3 min). Con placa NVIDIA de 8 GB o más es rápida.
 - **Antes de instalar:** `npm run voz-evaluar` (memoria, procesador y AVX2, placa NVIDIA, disco y herramientas). Recomienda un motor o dice que no alcanza, sin tocar nada. Después, `voz-instalar`, `voz-preparar` y `voz-medir`, que dice si la banca de verdad (hasta 12 min por video) y ajusta memoria, tope, tiempo y horario.
 - **La voz del dueño:** una grabación de unos 15 s leyendo un texto fijo (así no hace falta transcribirla). Solo su voz o la de alguien que le dio permiso: clonar a otra persona sin permiso no está permitido (en Argentina, art. 53 del Código Civil y Comercial), y TikTok no acepta la voz de un particular sin su consentimiento. Una licencia de la grabación no alcanza: hace falta el permiso de la persona.
 - **Frases:** las escribe la misma IA de los textos y pasan su control: cada número tiene que estar en su pantalla, hasta 11 palabras y unos 62 caracteres dichos (unos 3,5 a 4,5 s), voseo, sin teléfonos, webs, hashtags ni "!", y WhatsApp solo si el video lo muestra. Si fallan dos veces, salen de los textos de las pantallas. Leídas tal cual suenan robóticas: conviene que digan lo mismo con otras palabras.
 - **Memoria:** el motor mira la memoria libre antes de llamar a la voz. Si no alcanza, el video espera la vuelta siguiente (o sale sin voz si es para hoy). La voz corre con tope (`systemd-run --user --scope -p MemoryMax=…`): si se pasa, se corta solo la voz. El tope cuenta también la caché del archivo del modelo, que el kernel libera sola.
 - **Horario:** con poca memoria, de madrugada (`VOZ_HORARIO=1-6`); de día solo salen los urgentes. La PC tiene que quedar prendida. Opcional (`VOZ_CERRAR_CHROME`), en ese horario y con la compu sin usar, el motor cierra el navegador con SIGTERM solo al proceso principal, como al apagar la compu. Ojo: los procesos hijos de Chrome reescriben su línea de comandos (en `/proc/<pid>/cmdline` quedan como un solo texto con espacios), así que se los reconoce por el proceso padre.
-- **Aviso de IA:** Instagram (Meta) pide etiquetar un reel narrado con una voz realista hecha con IA, y puede penalizar si no; TikTok pide etiquetar el audio realista hecho con IA, con su etiqueta o con un texto, marca de agua o sticker propio; YouTube no pide declarar la clonación de la propia voz para narrar (sí la de otra persona o lo que parezca real y no lo es). El sistema pone "Voz generada con IA" en el video y en el posteo, y la marca oficial: `is_ai_generated=true` en el contenedor de Instagram y `metadata.tiktok.isAiGenerated` / `metadata.youtube.isAiGenerated` en Buffer. Si una red rechaza la marca, se publica sin ella (el aviso queda en el video y el texto) y se anota.
+- **Aviso de IA:** Instagram (Meta) pide etiquetar un reel narrado con una voz realista hecha con IA, y puede penalizar si no; TikTok pide etiquetar el audio realista hecho con IA, con su etiqueta o con un texto, marca de agua o sticker propio; YouTube no pide declarar la clonación de la propia voz para narrar (sí la de otra persona o lo que parezca real y no lo es). El sistema pone "Voz generada con IA" en el video (cajas: vertical contra el borde izquierdo, x≈71 e y≈1215, leído de abajo hacia arriba; clásico: abajo y centrado, en y=1342, porque sus textos van a la izquierda) y en el posteo, y la marca oficial: `is_ai_generated=true` en el contenedor de Instagram y `metadata.tiktok.isAiGenerated` / `metadata.youtube.isAiGenerated` en Buffer. Si una red rechaza la marca, se publica sin ella (el aviso queda en el video y el texto) y se anota.
 - **Audio:** cada frase arranca con su pantalla (0,3 / 5,3 / 10,3 s) y puede durar 4,6 / 4,6 / 4,5 s, con hasta un 20 % más de velocidad; si no entra, el video sale sin voz. La música baja unos 10 dB mientras habla la voz y todo queda en -16 LUFS (dos pasadas). El MP4 lleva el comentario del aviso de IA: así sabe el motor, al publicar, qué video tiene voz.
 
 ## Seguridad y operación

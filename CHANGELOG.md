@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.4.1 (2026-12-01)
+
+Lo aprendido al sumar una segunda marca con cuentas reales (Instagram, TikTok y YouTube nuevos, con su Buffer):
+
+- **Telegram:** `cargar-clave` no guarda un token de bot pegado como `TELEGRAM_CHAT_ID` (ni un chat que no sean dígitos, ni un token sin la forma de @BotFather) y no lo muestra. El chequeo avisa si en el número del chat quedó un token, también sin mostrarlo, y recuerda cambiarlo con `/revoke` si quedó a la vista.
+- **Aviso "Voz generada con IA" en el video:** en el estilo cajas, vertical contra el borde izquierdo, leído de abajo hacia arriba; en el clásico, abajo y centrado (sus textos van a la izquierda). Los dos, más grandes y fuera de lo que tapan las apps (pestañas y buscador arriba; nombre, texto y audio abajo).
+- **Panel de marcas:** cada cuenta abre su perfil de Instagram, TikTok o YouTube, la web de la ficha es un enlace y cada marca tiene un botón "Ir al sitio". Todo se abre en otra pestaña.
+- **Voz liviana marcada como experimental** (todavía no se probó con el modelo real): lo dicen la documentación y `npm run voz-evaluar`.
+- **`/videos-redes:armar`:** Instagram unido a su página desde la app del celular (Editar perfil → Página o "Facebook" → Conectar; una página por Instagram) y qué hacer con el "HTTP ERROR 429" de Instagram web; Buffer con correo y contraseña, el correo confirmado antes de la clave, el botón de copiar que no anda en un navegador embebido y UNAUTHENTICATED; TikTok por QR con la cuenta del negocio elegida en la app; `BUFFER_YOUTUBE` obligatorio aunque haya un solo canal.
+- **Pruebas:** 146 del motor (6 nuevas: el chat y el token de Telegram en `cargar-clave` y en el chequeo, y los enlaces del panel); el render con voz ahora prueba los dos estilos; la voz simulada de las pruebas ya no sale demasiado corta con algunas semillas.
+
 ## 0.4.0 (2026-11-30)
 
 Varias marcas en un mismo sistema, cada una con sus cuentas, y un panel para verlas:

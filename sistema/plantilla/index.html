@@ -137,17 +137,19 @@
         transform-origin: 0 50%;
       }
 
-      /* Aviso de voz hecha con IA: arriba a la derecha, entre las barras y la foto, durante todo el video */
+      /* Aviso de voz hecha con IA: abajo y centrado, justo arriba de lo que tapan las apps (nombre, texto y audio,
+         desde y≈1440), durante todo el video. Acá va centrado porque los textos de este estilo van a la izquierda. */
       #aviso-ia {
         position: absolute;
-        right: 80px;
-        top: 209px;
-        height: 34px;
-        padding: 0 14px;
-        border-radius: 17px;
+        left: 50%;
+        top: 1342px;
+        transform: translateX(-50%);
+        height: 48px;
+        padding: 0 18px;
+        border-radius: 24px;
         background: rgba(0, 0, 0, 0.55);
         color: #ffffff;
-        font: 700 20px/34px var(--fuente-texto);
+        font: 700 26px/48px var(--fuente-texto);
         letter-spacing: 0.02em;
         white-space: nowrap;
         z-index: 60;

@@ -60,11 +60,11 @@ Lo que hace falta (programas, servicios y cuentas, con sus links) está en [RECU
 El video puede decir con **tu voz** lo mismo que cada pantalla. La arma **VoxCPM2** (OpenBMB, Apache-2.0) en tu compu: gratis y sin mandar tu voz a ningún lado.
 
 - **Antes de instalar nada, `npm run voz-evaluar` dice si tu compu la banca** (memoria, procesador, placa de video y disco) y cuál conviene:
-  - **liviana:** el mismo modelo comprimido (GGUF, unos 3,6 GB) con llama.cpp-omni, sin PyTorch. Para compus comunes, desde 8 GB de memoria. Se compila en la compu.
+  - **liviana (experimental):** el mismo modelo comprimido (GGUF, unos 3,6 GB) con llama.cpp-omni, sin PyTorch. Para compus comunes, desde 8 GB de memoria. Se compila en la compu. Todavía no se probó con el modelo real: si falla, los videos siguen saliendo sin voz.
   - **completa:** el modelo original con PyTorch. Para compus con placa NVIDIA de 8 GB o más (en procesador usa unos 11 GB y es lenta).
 - Después, `npm run voz-medir` hace la prueba de verdad: arma la voz de un video, mide cuánto tarda y cuánta memoria usa, y deja todo ajustado para tu compu. Si no la banca, los videos siguen saliendo sin voz.
 - **Solo tu voz** (una grabación de 15 segundos con el celular) o la de alguien que te dio permiso.
-- El video y el posteo dicen **"Voz generada con IA"** y se publica con la marca de IA de cada red. Instagram y TikTok piden declarar las voces realistas hechas con IA; YouTube no lo pide si es tu propia voz clonada, pero la marca no te baja el alcance.
+- El video y el posteo dicen **"Voz generada con IA"** (en el video, un cartel chico que no tapa el producto ni los botones de las apps) y se publica con la marca de IA de cada red. Instagram y TikTok piden declarar las voces realistas hechas con IA; YouTube no lo pide si es tu propia voz clonada, pero la marca no te baja el alcance.
 
 Se suma con el paso 9 de `/videos-redes:armar` o pidiéndole a Claude "quiero sumar la voz en off". Detalle en [sistema/README.md](sistema/README.md#voz-en-off-opcional).
 
@@ -88,11 +88,11 @@ Se suma con el paso 9 de `/videos-redes:armar` o pidiéndole a Claude "quiero su
 
 ## Probado con
 
-El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 140 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. Falta probar un armado completo en una PC nueva, y varias marcas con cuentas reales. Windows y Mac: sin probar.
+El sistema original corre desde noviembre de 2026 en una pyme argentina (Ubuntu, n8n 2.31.6, HyperFrames 0.9.41, Gemini gratis, Meta y Buffer Free). El motor genérico de este plugin pasa 146 pruebas contra servidores falsos de Meta, Buffer, Telegram, Gemini y n8n (con la voz simulada y dos marcas a la vez, cada una con su Instagram, su Buffer y su planilla), y arma videos reales de los dos estilos; los bloqueos tienen 180 pruebas; el instalador se probó en una carpeta nueva. La voz en off con VoxCPM2 completa (PyTorch) anda desde noviembre de 2026 en esa pyme, con otro instalador. Los instaladores de este plugin y la voz liviana tienen 26 pruebas sin modelo (`npm run pruebas-voz`), pero **todavía no se probaron con el modelo real en una PC**. El motor de este plugin (2.2) quedó conectado en diciembre de 2026 a las cuentas reales de una segunda marca de esa pyme, en una instalación aparte (chequeo y pruebas sin publicar bien). Falta probar un armado completo en una PC nueva, y varias marcas en un mismo sistema con cuentas reales. Windows y Mac: sin probar.
 
 ## Versión
 
-0.4.0. Cambios en [CHANGELOG.md](CHANGELOG.md).
+0.4.1. Cambios en [CHANGELOG.md](CHANGELOG.md).
 
 ## Licencia
 

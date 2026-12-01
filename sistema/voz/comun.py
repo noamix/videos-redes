@@ -214,18 +214,23 @@ def murmullo(texto: str, sr: int = 48000, semilla: int = 0) -> np.ndarray:
     rng = np.random.default_rng((semilla + sum(map(ord, texto))) % (2 ** 32))
     partes = [np.zeros(int(sr * 0.05), np.float32)]
     f0 = 120.0
+    inicio = True  # cada palabra suena por lo menos una vez, sea cual sea la semilla
     for c in texto:
         if c in ".!?…":
             partes.append(np.zeros(int(sr * 0.28), np.float32))
+            inicio = True
             continue
         if c in ",;:":
             partes.append(np.zeros(int(sr * 0.14), np.float32))
+            inicio = True
             continue
         if c.isspace():
             partes.append(np.zeros(int(sr * 0.03), np.float32))
+            inicio = True
             continue
-        if not c.isalpha() or rng.random() < 0.55:
+        if not c.isalpha() or (not inicio and rng.random() < 0.55):
             continue  # más o menos una sílaba cada 2 o 3 letras
+        inicio = False
         n = int(sr * rng.uniform(0.11, 0.2))
         t = np.arange(n) / sr
         f0 = float(np.clip(f0 + rng.normal(0, 6), 95, 160))

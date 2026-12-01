@@ -35,6 +35,22 @@ const arroba = (s) => {
   const t = String(s || "").trim();
   return t ? (t.startsWith("@") ? t : `@${t}`) : "";
 };
+// Link al perfil de una cuenta (solo si parece un usuario: con espacios, por ejemplo, no se arma).
+function enlacePerfil(red, cuenta) {
+  const u = String(cuenta || "").trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9._-]{2,30}$/.test(u)) return "";
+  if (red === "instagram") return `https://www.instagram.com/${u}/`;
+  if (red === "tiktok") return `https://www.tiktok.com/@${u}`;
+  if (red === "youtube") return `https://www.youtube.com/@${u}`;
+  return "";
+}
+// La web para el botón "Ir al sitio": con https:// adelante si se cargó solo el dominio (tienda.com.ar).
+function urlWeb(u) {
+  const t = String(u || "").trim();
+  if (!t || /[\s"'<>`]/.test(t)) return "";
+  if (/^https?:\/\//i.test(t)) return t;
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(t) ? `https://${t}` : "";
+}
 
 /** Los últimos videos armados: "2026-12-03_llavero-a.mp4" → { fecha, nombre }. */
 function ultimosVideos(carpeta, cuantos = 3) {
@@ -85,6 +101,7 @@ function datosDeMarca(id) {
       principal: id === PRINCIPAL,
       nombre: CONFIG.marca || id,
       web: CONFIG.web,
+      webUrl: urlWeb(CONFIG.webUrl),
       queVende: CONFIG.queVende,
       error: CONFIG.errorNegocio,
       datosIncompletos: [!CONFIG.marca && "nombre", !CONFIG.web && "web", !CONFIG.queVende && "qué vende"].filter(Boolean),
@@ -136,21 +153,25 @@ const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 const color = (c, porDefecto) => (/^#[0-9a-f]{3,8}$/i.test(String(c || "")) ? c : porDefecto);
 const boton = (texto, pedido, clase = "") => `<button type="button" class="${clase}" data-pedido="${e(pedido)}">${e(texto)}</button>`;
 
-function celda(estado, linea1, linea2 = "") {
-  // estado: si (conectado) · falta · no (desactivado o no aplica)
-  return `<td class="${estado}"><span class="l1"><span class="punto" aria-hidden="true"></span><b>${e(linea1)}</b></span>${linea2 ? `<small>${e(linea2)}</small>` : ""}</td>`;
+const enlace = (href, texto) => `<a href="${e(href)}" target="_blank" rel="noopener noreferrer">${e(texto)}</a>`;
+
+function celda(estado, linea1, linea2 = "", href = "") {
+  // estado: si (conectado) · falta · no (desactivado o no aplica). Con href, la cuenta abre su perfil en otra pestaña.
+  return `<td class="${estado}"><span class="l1"><span class="punto" aria-hidden="true"></span><b>${href ? enlace(href, linea1) : e(linea1)}</b></span>${linea2 ? `<small>${e(linea2)}</small>` : ""}</td>`;
 }
 
 function filaDeMarca(d) {
   if (!d.instagram) return `<tr><th scope="row">${e(d.nombre)}</th><td colspan="5" class="falta"><b>No se pudo leer</b><small>${e(d.error)}</small></td></tr>`;
-  const red = (x, nombre) =>
-    !x.activo
+  const red = (x, nombre) => {
+    const href = x.cuenta ? enlacePerfil(nombre.toLowerCase(), x.cuenta) : "";
+    return !x.activo
       ? celda("no", "Desactivado", "BUFFER_REDES")
       : !d.buffer.configurado
-        ? celda("falta", x.cuenta || "Sin Buffer", "falta conectar")
+        ? celda("falta", x.cuenta || "Sin Buffer", "falta conectar", href)
         : x.canal
-          ? celda("si", x.cuenta || x.canal, `Buffer: ${x.canal}`)
-          : celda(nombre === "YouTube" || d.buffer.deLaPrincipal ? "falta" : "si", x.cuenta || "Por Buffer", nombre === "YouTube" || d.buffer.deLaPrincipal ? "falta elegir el canal" : "el único en su Buffer");
+          ? celda("si", x.cuenta || x.canal, `Buffer: ${x.canal}`, href)
+          : celda(nombre === "YouTube" || d.buffer.deLaPrincipal ? "falta" : "si", x.cuenta || "Por Buffer", nombre === "YouTube" || d.buffer.deLaPrincipal ? "falta elegir el canal" : "el único en su Buffer", href);
+  };
   const cosas = `${d.faltan.length} cosa${d.faltan.length > 1 ? "s" : ""}`;
   const estado = d.pausado
     ? d.faltan.length
@@ -162,7 +183,7 @@ function filaDeMarca(d) {
   const reloj = d.minuto ? `n8n: cada hora y ${d.minuto}` : "n8n: cada hora en punto";
   return `<tr>
   <th scope="row"><span class="chip" style="--c:${e(color(d.color, "#8a8580"))};--o:${e(color(d.colorOscuro, "#111"))}"></span><a href="#marca-${e(d.id)}">${e(d.nombre)}</a><small>${d.principal ? "principal" : `marcas/${e(d.id)}`}</small></th>
-  ${d.instagram.conectado ? celda("si", d.instagram.cuenta || "Conectado", "directo a Meta") : celda("falta", d.instagram.cuenta || "Sin cuenta", "falta conectar")}
+  ${d.instagram.conectado ? celda("si", d.instagram.cuenta || "Conectado", "directo a Meta", enlacePerfil("instagram", d.instagram.cuenta)) : celda("falta", d.instagram.cuenta || "Sin cuenta", "falta conectar", enlacePerfil("instagram", d.instagram.cuenta))}
   ${red(d.tiktok, "TikTok")}
   ${red(d.youtube, "YouTube")}
   ${d.planilla ? `<td class="si"><span class="l1"><span class="punto" aria-hidden="true"></span><b><a href="${e(d.planilla)}" target="_blank" rel="noopener noreferrer">Abrir planilla</a></b></span><small>${e(reloj)}</small></td>` : celda("falta", "Sin planilla", "falta cargar")}
@@ -201,13 +222,13 @@ function ficha(d) {
     ? boton("Sacarla de pausa", `Desde el panel de marcas: sacá de pausa ${quien}, si ya está todo listo.`)
     : boton("Pausarla", `Desde el panel de marcas: pausá ${quien}.`);
   return `<article id="marca-${e(d.id)}" class="ficha" style="--c:${e(color(d.color, "#8a8580"))};--o:${e(color(d.colorOscuro, "#111"))}">
-  <header><span class="chip grande"></span><div><h2>${e(d.nombre)}</h2><p>${e(d.web || "sin web")}${d.queVende ? ` · ${e(d.queVende)}` : ""}</p></div></header>
+  <header><span class="chip grande"></span><div><h2>${e(d.nombre)}</h2><p>${d.webUrl ? enlace(d.webUrl, d.web || d.webUrl) : e(d.web || "sin web")}${d.queVende ? ` · ${e(d.queVende)}` : ""}</p></div></header>
   ${comparte}
   <div class="cols">
     <section><h3>${d.faltan.length ? `Para resolver (${d.faltan.length})` : "Para resolver"}</h3>${faltan}</section>
     <section><h3>Cómo está</h3>${servicios(d)}<h3>Últimos videos</h3>${videos}</section>
   </div>
-  <p class="acciones">${boton("Revisar todo", `Desde el panel de marcas: revisá ${quien} con /videos-redes:chequeo y decime qué falta.`)}${boton("Video de prueba", `Desde el panel de marcas: hacé un video de prueba de ${quien} y mandámelo a Telegram.`)}${pausa}</p>
+  <p class="acciones">${d.webUrl ? `<a class="ir" href="${e(d.webUrl)}" target="_blank" rel="noopener noreferrer">Ir al sitio ↗</a>` : ""}${boton("Revisar todo", `Desde el panel de marcas: revisá ${quien} con /videos-redes:chequeo y decime qué falta.`)}${boton("Video de prueba", `Desde el panel de marcas: hacé un video de prueba de ${quien} y mandámelo a Telegram.`)}${pausa}</p>
   <p class="aviso" role="status" aria-live="polite"></p>
 </article>`;
 }
@@ -302,6 +323,10 @@ dt{color:var(--suave)}dd{margin:0}
 .comparte{margin:14px 0 0;font-size:14px;color:var(--suave);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .comparte span{color:var(--ink);background:var(--bg);border-radius:99px;padding:2px 10px}
 .acciones{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 0}
+.acciones a.ir{display:inline-flex;align-items:center;gap:6px;font-size:15px;min-height:44px;padding:8px 16px;border-radius:6px;border:2px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:500}
+.acciones a.ir:hover{background:var(--bg)}
+.acciones a.ir:focus-visible{outline:3px solid var(--rojo);outline-offset:2px}
+.ficha header p a{color:inherit}
 button{font:inherit;font-size:15px;min-height:44px;padding:8px 16px;border-radius:6px;border:2px solid var(--ink);background:var(--ink);color:var(--panel);cursor:pointer}
 button.chico{min-height:36px;padding:4px 12px;font-size:14px;background:transparent;color:var(--ink);flex:none}
 .acciones button+button{background:transparent;color:var(--ink)}

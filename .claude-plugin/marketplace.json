@@ -11,7 +11,7 @@
       "name": "videos-redes",
       "source": "./",
       "description": "Arma y mantiene un sistema gratis que hace un video corto de producto por día con las fotos de tu web, te lo manda a Telegram para que lo apruebes y lo publica solo en Instagram, TikTok y YouTube Shorts a la hora que elijas. Maneja una o varias marcas, cada una con sus cuentas, y un panel que muestra cómo está cada una. Trae el motor ya programado y probado (HyperFrames, Gemini gratis, n8n, Meta y Buffer) y, opcional, voz en off con tu propia voz armada en tu compu (VoxCPM2), con un evaluador que dice antes si tu compu la banca. Las pruebas son siempre sin publicar y las claves no pasan por el chat.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "author": {
         "name": "Leo"
       },

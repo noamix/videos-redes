@@ -314,6 +314,15 @@ async function revisarMarca() {
         `Con el motor andando, mandale /id a @${bot.username} y cargá el número con npm run cargar-clave -- TELEGRAM_CHAT_ID --valor <número>${m()}`,
       );
     }
+    // Un chat que no es un número no se muestra: puede ser un token pegado en el lugar equivocado.
+    const chat = String(CONFIG.telegram.chat).trim();
+    if (!/^-?\d+$/.test(chat)) {
+      const pareceToken = /^\d{5,}:[A-Za-z0-9_-]{25,}$/.test(chat);
+      return mal(
+        `TELEGRAM_CHAT_ID${id === PRINCIPAL ? "" : ` de la marca ${id}`} no es un número de chat${pareceToken ? ": parece el token del bot" : ""} (no se muestra)`,
+        `Mandale /id a @${bot.username} y cargá el número con npm run cargar-clave -- TELEGRAM_CHAT_ID --valor <número>${m()}${pareceToken ? ". Si el token quedó a la vista en algún lado, cambialo en @BotFather con /revoke" : ""}`,
+      );
+    }
     if (completo) await enviarTexto("👋 Prueba del sistema de videos: si ves esto, Telegram anda.");
     const silencio = CONFIG.telegram.silencio ? ` · sin sonido de ${rangoTexto(CONFIG.telegram.silencio)} h` : "";
     ok(`Telegram: bot @${bot.username}, chat ${CONFIG.telegram.chat}${silencio}${completo ? " (te mandé un mensaje de prueba)" : ""}`);
