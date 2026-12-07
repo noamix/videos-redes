@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.5.5 (2026-12-07)
+
+**Las frases de la IA para la voz pasan el control mucho más seguido:**
+
+- El control pedía que cada frase dicha midiera hasta 62 letras, contando los números como se dicen ("$12.750" son 36 letras). Con precio, la mitad de las frases normales no pasaban, y la voz salía con los textos de las pantallas.
+- Ahora el tope es de 75 letras dichas (unos 4,2 s; si una toma sale más lenta, se acelera hasta un 20 %) y 12 palabras. El pedido a la IA explica cómo se cuentan los números, y cuando una frase no pasa le dice cuánto mide.
+- Si después de pedirle que la acorte una frase sigue larga, esa sola sale del texto de su pantalla y las otras quedan como las escribió la IA. El aviso de Telegram dice cuál.
+- 188 pruebas del motor (3 nuevas).
+
 ## 0.5.4 (2026-12-01)
 
 **La voz se escucha y la música queda de fondo:**

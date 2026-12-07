@@ -9,9 +9,11 @@ import { CONFIG, RUTAS } from "./config.mjs";
 import { TUTEO, extraerJson, llamarIA, menciona, modoTextos, nombreIA, reglasExtra } from "./textos.mjs";
 import { sinEmojis } from "./util.mjs";
 
-// Cada frase tiene que entrar en unos 4,5 s de voz.
+// Cada frase tiene que entrar en unos 4,5 s de voz. Una voz clonada dice unas 18 letras por segundo: 75 letras
+// dichas (con los números como se dicen) son unos 4,2 s, y si una toma sale más lenta se acelera hasta un 20 %.
+// Con 62, la mitad de las frases con precio no pasaban ("$12.750" dicho son 36 letras).
 // Y no menos de 6 palabras cuando las escribe la IA: con menos suenan tipo telegrama.
-export const VOZ_LIMITES = { palabras: 11, hablado: 62, minimo: 6 };
+export const VOZ_LIMITES = { palabras: 12, hablado: 75, minimo: 6 };
 
 /** Lo que se lee en cada pantalla del video: va en el pedido a la IA y sirve para controlar los números. */
 export function pantallasDelVideo(textos, { precio = null, linea = {} } = {}) {
@@ -68,7 +70,9 @@ export function controlarFrases(frases, pantallas, { mostrarPrecio = false, line
     const n = i + 1;
     const palabras = cuentaPalabras(f);
     if (palabras > VOZ_LIMITES.palabras) problemas.push(`la frase ${n} tiene ${palabras} palabras (máximo ${VOZ_LIMITES.palabras})`);
-    else if (largoHablado(f) > VOZ_LIMITES.hablado) problemas.push(`la frase ${n} es demasiado larga para decirla en 4 segundos`);
+    else if (largoHablado(f) > VOZ_LIMITES.hablado) {
+      problemas.push(`la frase ${n} es demasiado larga para decirla en 4 segundos (dicha tiene unas ${largoHablado(f)} letras, con los números como se dicen; máximo ${VOZ_LIMITES.hablado})`);
+    }
     const permitidos = new Set(numeros(textoDe(pantallas[i])));
     for (const x of numeros(f)) if (!permitidos.has(x)) problemas.push(`la frase ${n} dice ${x}, que no está en la pantalla ${n}`);
   });
@@ -169,6 +173,20 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
     pantalla_3: pantallas[2],
   };
   const pedidoTexto = JSON.stringify(pedido, null, 2);
+  // Si lo único que falla es el largo de alguna frase, esa sale del texto de su pantalla y las demás quedan como
+  // las escribió la IA: suena casi igual de natural y no hace falta que escriba otro modelo.
+  const plantilla = frasesDePlantilla(textos, pantallas, precio);
+  const mezclar = ({ frases, modelo }) => {
+    if (!plantilla || frases.length !== 3 || frases.some((f) => !f)) return null;
+    const largas = frases.map((f, i) => (entra(f) ? -1 : i)).filter((i) => i >= 0);
+    if (!largas.length || largas.length === frases.length) return null;
+    const mezcla = frases.map((f, i) => (largas.includes(i) ? plantilla[i] : f));
+    if (controlarFrases(mezcla, pantallas, ctx).length || frasesCortas(frases.filter((_, i) => !largas.includes(i))).length) return null;
+    const cuales = largas.length === 1 ? `la frase ${largas[0] + 1} no entraba` : `las frases ${largas.map((i) => i + 1).join(" y ")} no entraban`;
+    avisos.push(`Voz con ${modelo || nombreIA()}: ${cuales} en 4 segundos y la${largas.length === 1 ? "" : "s"} armé con el texto de la pantalla.`);
+    return { frases: mezcla, origen: modoTextos(), avisos, pantallas };
+  };
+  const conLargos = []; // las frases de cada intento que no pasó, la más nueva primero
   let mensajes = [{ role: "user", content: pedidoTexto }];
   let ultimos = [];
   const usados = []; // modelos que escribieron en los intentos 1 y 2
@@ -187,6 +205,8 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
       if (!evitar.length && llamada.modelo && !usados.includes(llamada.modelo)) usados.push(llamada.modelo);
     } catch (e) {
       if (evitar.length) break; // no hay otro modelo que ande: salen de las pantallas
+      const mezcla = conLargos.length ? mezclar(conLargos[0]) : null;
+      if (mezcla) return mezcla;
       avisos.push(`${nombreIA()} no escribió la voz (${e.message}); la armé con los textos de las pantallas.`);
       return desdeLasPantallas();
     }
@@ -208,10 +228,20 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
       return { frases, origen: modoTextos(), avisos, pantallas };
     }
     ultimos = problemas;
+    conLargos.unshift({ frases, modelo: llamada.modelo });
+    // Ya se le pidió una vez que la acorte: si sigue larga, esa frase sale de la pantalla.
+    if (intento >= 2) {
+      const mezcla = mezclar(conLargos[0]);
+      if (mezcla) return mezcla;
+    }
     mensajes.push(
       { role: "assistant", content: respuesta },
       { role: "user", content: `Corregí estos problemas y devolvé el JSON completo de nuevo: ${problemas.join("; ")}.` },
     );
+  }
+  for (const c of conLargos) {
+    const mezcla = mezclar(c);
+    if (mezcla) return mezcla;
   }
   avisos.push(`Las frases de ${nombreIA()} para la voz no pasaron el control (${ultimos.slice(0, 3).join("; ")}); las armé con los textos de las pantallas.`);
   return desdeLasPantallas();

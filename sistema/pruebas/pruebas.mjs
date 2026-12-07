@@ -1403,6 +1403,29 @@ await probar("voz: frases", async () => {
     fp?.[1] === "Pack de 6 unidades, a $4.800." && (fp.join(" ").match(/4\.800/g) || []).length === 1 && fr.controlarFrases(fp, pantPrecio, { linea, mostrarPrecio: true }).length === 0,
     JSON.stringify(fp),
   );
+  const controlPrecio = (frases) => fr.controlarFrases(frases, pantPrecio, { linea, mostrarPrecio: true });
+  const conPrecio70 = "Vienen 6 tazas por pack y el pack sale $4.800.";
+  ver(
+    "Una frase con precio de unas 70 letras dichas entra (con el tope de 62, la mitad de las frases con precio no pasaban)",
+    fr.largoHablado(conPrecio70) > 62 && fr.largoHablado(conPrecio70) <= 75 && controlPrecio(["Tu café de cada mañana, en la taza justa.", conPrecio70, "Pedilas hoy mismo y escribinos por WhatsApp."]).length === 0,
+    String(fr.largoHablado(conPrecio70)),
+  );
+  const masDe75 = "Cada pack trae seis tazas esmaltadas apilables y cuesta $4.800.";
+  ver("La que pasa de 75 letras dichas no pasa, y el aviso dice cuánto mide", controlPrecio(["Tu café de cada mañana, en la taza justa.", masDe75, "Pedilas hoy mismo y escribinos por WhatsApp."]).some((x) => /demasiado larga.*unas \d+ letras.*máximo 75/.test(x)));
+  const larga = JSON.stringify({ voz: ["Tu café de cada mañana, en la taza justa.", masDe75, "Pedilas hoy mismo y escribinos por WhatsApp."] });
+  estado.geminiRespuestas.push(larga, larga);
+  const antesMezcla = estado.gemini.length;
+  const mezcla = await fr.escribirFrases({ textos: conPrecio, precio, linea, producto: "Taza", mostrarPrecio: true });
+  const pedidosMezcla = estado.gemini.slice(antesMezcla);
+  ver(
+    "Si la IA no logra acortar una frase, esa sola sale de la pantalla y las otras quedan como las escribió, sin cambiar de modelo",
+    mezcla.origen === "gemini" &&
+      JSON.stringify(mezcla.frases) === JSON.stringify(["Tu café de cada mañana, en la taza justa.", "Pack de 6 unidades, a $4.800.", "Pedilas hoy mismo y escribinos por WhatsApp."]) &&
+      pedidosMezcla.length === 2 &&
+      JSON.stringify(pedidosMezcla[1].datos).includes("máximo 75") &&
+      mezcla.avisos.includes("Voz con gemini-de-prueba: la frase 2 no entraba en 4 segundos y la armé con el texto de la pantalla."),
+    JSON.stringify({ mezcla, modelos: pedidosMezcla.map((p) => p.modelo) }),
+  );
   reiniciarGemini();
   estado.geminiFallas["gemini-de-prueba"] = [503, 503];
   estado.geminiRespuestas.push(JSON.stringify({ voz: ["Tu café, en la taza justa.", "Tazas de cerámica de 350 ml.", "Pedilas hoy mismo, escribinos por WhatsApp."] }));

@@ -6,7 +6,7 @@ Reglas:
 1. Cada frase habla solo de lo que se ve en su pantalla. No adelantes lo de la pantalla siguiente.
 2. Los datos clave son los mismos que en la pantalla: producto, medida, cantidad y precio. Escribí los números con cifras, igual que en la pantalla (30x40, 100, $12.500). Nunca digas un número que no esté en esa pantalla.
 3. No agregues datos que no estén en las pantallas: plazos, envíos, materiales, garantías ni descuentos.
-4. Cada frase es una oración completa y natural, con verbo, como la diría un vendedor: entre 6 y 10 palabras y como máximo 60 caracteres, para que entre en 4 segundos de voz. Nada de frases tipo telegrama ni de títulos con dos puntos ("Precio:", "Medida:").
+4. Cada frase es una oración completa y natural, con verbo, como la diría un vendedor: entre 6 y 10 palabras y como máximo 70 letras dichas, para que entre en 4 segundos de voz. Los números cuentan como se dicen: "$12.750" son "doce mil setecientos cincuenta pesos" (36 letras). Si la frase lleva el precio, sumale un solo dato más. Nada de frases tipo telegrama ni de títulos con dos puntos ("Precio:", "Medida:").
 5. No leas los textos tal cual: decilos como se hablan. Si la pantalla dice "Medida 30 x 40 cm", la voz puede decir "Miden 30x40 centímetros".
 6. Castellano rioplatense con voseo y sus tildes (armá, llevate, pedí, mirá, escribinos, tenés). Nunca uses "tú" ni sus formas (arma, llévate, pide, tienes).
 7. Sin teléfonos, sin direcciones web, sin emojis, sin hashtags y sin signos de exclamación.
