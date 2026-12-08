@@ -187,6 +187,15 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
     return { frases: mezcla, origen: modoTextos(), avisos, pantallas };
   };
   const conLargos = []; // las frases de cada intento que no pasó, la más nueva primero
+  // La voz clonada dice las preguntas como si fueran afirmaciones. Si las frases pasan el control pero alguna
+  // pregunta, se le pide una vez al mismo modelo que las diga afirmando; si la nueva versión no sirve, quedan estas.
+  let conPregunta = null;
+  const aceptar = (frases, llamada) => {
+    // Si la escribió un modelo de reserva (el de siempre no anduvo o no cumplió las reglas), queda dicho en el aviso.
+    if (evitar.length) avisos.push(`Voz con ${llamada.modelo}: las frases de ${evitar[0]} no pasaron el control.`);
+    else if (llamada.reserva) avisos.push(`Voz con ${llamada.modelo}.`);
+    return { frases, origen: modoTextos(), avisos, pantallas };
+  };
   let mensajes = [{ role: "user", content: pedidoTexto }];
   let ultimos = [];
   const usados = []; // modelos que escribieron en los intentos 1 y 2
@@ -204,6 +213,7 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
       respuesta = llamada.texto;
       if (!evitar.length && llamada.modelo && !usados.includes(llamada.modelo)) usados.push(llamada.modelo);
     } catch (e) {
+      if (conPregunta) return aceptar(conPregunta.frases, conPregunta.llamada);
       if (evitar.length) break; // no hay otro modelo que ande: salen de las pantallas
       const mezcla = conLargos.length ? mezclar(conLargos[0]) : null;
       if (mezcla) return mezcla;
@@ -214,6 +224,7 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
     try {
       crudo = extraerJson(respuesta);
     } catch (e) {
+      if (conPregunta) return aceptar(conPregunta.frases, conPregunta.llamada);
       ultimos = [e.message];
       mensajes.push({ role: "assistant", content: respuesta }, { role: "user", content: "Respondé solo con el objeto JSON pedido." });
       continue;
@@ -222,11 +233,21 @@ export async function escribirFrases({ textos, precio = null, linea = {}, produc
     const frases = (Array.isArray(crudo.voz) ? crudo.voz : []).map((f) => conPunto(sinEmojis(String(f ?? "")).replace(/\s+/g, " ").trim()));
     const problemas = [...controlarFrases(frases, pantallas, ctx), ...frasesCortas(frases)];
     if (!problemas.length) {
-      // Si la escribió un modelo de reserva (el de siempre no anduvo o no cumplió las reglas), queda dicho en el aviso.
-      if (evitar.length) avisos.push(`Voz con ${llamada.modelo}: las frases de ${evitar[0]} no pasaron el control.`);
-      else if (llamada.reserva) avisos.push(`Voz con ${llamada.modelo}.`);
-      return { frases, origen: modoTextos(), avisos, pantallas };
+      const preguntan = frases.map((f, i) => (f.includes("?") ? i + 1 : 0)).filter(Boolean);
+      // Solo si el intento que sigue es del mismo modelo (el 2 o el 4): en el 3 cambia de familia y empieza de cero.
+      if (preguntan.length && !conPregunta && intento % 2 === 1) {
+        conPregunta = { frases, llamada };
+        const cuales = preguntan.length === 1 ? `La frase ${preguntan[0]} es una pregunta` : `Las frases ${preguntan.join(" y ")} son preguntas`;
+        mensajes.push(
+          { role: "assistant", content: respuesta },
+          { role: "user", content: `${cuales} y la voz no entona las preguntas: decila${preguntan.length === 1 ? "" : "s"} afirmando, sin signos de pregunta (por ejemplo, "Hacé que recuerden tu marca."). Devolvé el JSON completo de nuevo.` },
+        );
+        continue;
+      }
+      return aceptar(frases, llamada);
     }
+    // Las que preguntaban pasaban todo lo demás: mejor esas que cambiar de modelo o salir de las pantallas.
+    if (conPregunta) return aceptar(conPregunta.frases, conPregunta.llamada);
     ultimos = problemas;
     conLargos.unshift({ frases, modelo: llamada.modelo });
     // Ya se le pidió una vez que la acorte: si sigue larga, esa frase sale de la pantalla.

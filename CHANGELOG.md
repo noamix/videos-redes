@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.5.6 (2026-12-08)
+
+**La voz respeta las tildes y no hace preguntas que no puede entonar:**
+
+- La voz clonada dice las preguntas como si fueran afirmaciones: "¿Querés que recuerden tu marca?" sonaba plano. El pedido a la IA dice que la voz va sin preguntas, afirmando ("Hacé que recuerden tu marca."). Si igual pregunta, se le pide una vez que afirme; si la versión nueva no pasa el control, quedan las frases que preguntaban.
+- La voz lee lo que está escrito: si el producto viene sin tilde ("manija ovalo"), lo dice mal. Los pedidos de los textos y de la voz piden escribir todas las tildes aunque el producto venga sin ellas.
+- 192 pruebas del motor (4 nuevas).
+
 ## 0.5.5 (2026-12-07)
 
 **Las frases de la IA para la voz pasan el control mucho más seguido:**

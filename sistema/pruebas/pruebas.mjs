@@ -1445,6 +1445,34 @@ await probar("voz: frases", async () => {
     JSON.stringify(otra),
   );
   reiniciarGemini();
+  // La voz clonada dice las preguntas como afirmaciones: se le pide una vez a la IA que afirme.
+  const conPreg = (f1) => JSON.stringify({ voz: [f1, "Es de cerámica y le entran 350 ml.", "Pedilas hoy mismo y escribinos por WhatsApp."] });
+  const preg = "¿Querés tu café de cada mañana en la taza justa?";
+  const afirma = "Tu café de cada mañana, en la taza justa.";
+  estado.geminiRespuestas.push(conPreg(preg), conPreg(afirma));
+  let antesPreg = estado.gemini.length;
+  const sinPreg = await fr.escribirFrases({ textos, linea, producto: "Taza" });
+  const pedidosPreg = estado.gemini.slice(antesPreg);
+  ver(
+    "Si la IA pregunta en la voz, se le pide una vez que lo diga afirmando (la voz no entona las preguntas)",
+    sinPreg.origen === "gemini" && sinPreg.frases?.[0] === afirma && pedidosPreg.length === 2 && JSON.stringify(pedidosPreg[1].datos).includes("afirmando") && !sinPreg.avisos.length,
+    JSON.stringify({ sinPreg, n: pedidosPreg.length }),
+  );
+  estado.geminiRespuestas.push(conPreg(preg), conPreg(preg));
+  antesPreg = estado.gemini.length;
+  const insiste = await fr.escribirFrases({ textos, linea, producto: "Taza" });
+  ver("Si insiste con la pregunta, queda esa: no cambia de modelo ni sale de las pantallas", insiste.origen === "gemini" && insiste.frases?.[0] === preg && estado.gemini.length - antesPreg === 2, JSON.stringify(insiste));
+  estado.geminiRespuestas.push(conPreg(preg), JSON.stringify({ voz: ["Uno.", "Capacidad de 900 ml.", "Pedilas."] }));
+  antesPreg = estado.gemini.length;
+  const rompe = await fr.escribirFrases({ textos, linea, producto: "Taza" });
+  ver("Si al afirmar rompe otra regla, quedan las frases que preguntaban", rompe.origen === "gemini" && rompe.frases?.[0] === preg && estado.gemini.length - antesPreg === 2, JSON.stringify(rompe));
+  const pedidoVoz = estado.gemini.at(-1)?.datos?.systemInstruction?.parts?.[0]?.text || "";
+  const pedidoTextosPath = path.join(RAIZ, "prompts", "textos.md");
+  ver(
+    "Los pedidos dicen que la voz va sin preguntas y que las tildes se escriben aunque el producto venga sin ellas",
+    pedidoVoz.includes("sin preguntas") && pedidoVoz.includes('"óvalo"') && (await fs.readFile(pedidoTextosPath, "utf8")).includes('"ovalo" va "óvalo"'),
+  );
+  reiniciarGemini();
   ver(
     "El control de voseo atrapa más formas de tú (trabajas, pídelo, llévate) y no las de vos",
     ["Firme mientras trabajas.", "Pídelo hoy.", "Llévate el kit."].every((x) => TUTEO.test(x)) && !["Firme mientras trabajás.", "Pedilo hoy.", "Llevate el kit.", "Usás menos espacio."].some((x) => TUTEO.test(x)),
